@@ -666,7 +666,7 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - 게시판(PostList/PostDetail/CommentItem) 이름 앞에 `GraduateBadge` — 사용자 확정 시안 A: `--cta-dark` 꽉 찬 칩 + 흰 학사모 아이콘 `졸업`. 학년·티어 칩도 **함께 표시**(사용자 결정). 맵은 `getGraduatedMap`이 티어·학년과 같은 `getUsersMaps` 1회 스캔을 공유한다(따로 스캔 금지).
 - 취소: 코치 화면에서 졸업 칩을 누르면 확인 후 `graduated=false`. 종료 뒤 수강생 목록에서 사라진 사람은 게시판 칩으로, 재등록해 목록에 다시 보이면 목록 칩으로 취소한다. 수강 종료 자체는 되돌리지 않는다.
 - **종료 안내 팝업 제외 (2026-12-01 사용자 요청)**: 명예 졸업자에게는 내 수업의 `수강 기간이 만료되었습니다`/`오늘은 마지막 수업일입니다` 팝업을 띄우지 않는다. 이미 읽는 성장 프로필(`getStudentGrowth`)의 `graduated`를 쓴다(추가 조회 없음). 프로필을 읽는 동안은 보류하고, 읽기에 실패하면 기존처럼 띄운다.
-- 규칙: 본인 users 문서 갱신에서 `graduated`·`graduatedAt`도 막는다(`isCoach`와 같이). 수강생이 스스로 졸업 칩을 달 수 없게. (리포 규칙만 수정, 운영 규칙 배포는 사용자 확인 대기 — 미배포여도 기능은 동작)
+- 규칙: 본인 users 문서 갱신에서 `graduated`·`graduatedAt`도 막는다(`isCoach`와 같이). 수강생이 스스로 졸업 칩을 달 수 없게. 운영 규칙 배포 완료(2026-12-01, ruleset `c7fc6f6f-…`, 운영 규칙에 이 항목만 병합, Rules API 테스트 10건·readback 일치. 저장소의 나머지 권한 강화 차이는 미배포 그대로).
 
 ### WeeklySchedule 수강생 상태
 
