@@ -233,3 +233,8 @@
 .pr-result-rows dd { margin: 0; font-weight: 700; color: var(--text); text-align: right; }
 .pr-result-rows small { display: block; font-weight: 400; color: var(--text-secondary); }
 .pr-result-message { margin: 1rem 0 0; color: var(--text); line-height: 1.6; word-break: keep-all; }
+.pr-slow-notice { margin: 1rem 0 0; padding: 0.75rem 1rem; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--canvas-tint); color: var(--text); font-size: 0.9rem; line-height: 1.5; word-break: keep-all; }
+
+/* iOS 날짜 칸은 기본 모양일 때 width:100%를 무시하고 내용 폭으로 넘친다 */
+.pr-form-row input[type="date"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; min-height: 2.6rem; background: white; color: var(--text); }
+.pr-form-row input[type="date"]::-webkit-date-and-time-value { text-align: left; }

@@ -24,6 +24,7 @@ import {
     onSnapshot,
     startAfter
 } from 'firebase/firestore';
+import { hasSameMeasurement } from '../utils/prFormat';
 import { scoreToTier, computeActiveScore, compareTiers } from '../utils/tiers';
 import { getUnpaidStudentNames } from '../utils/studentList';
 import { xpToGrade, gradeRank, FEMALE_COEF, recordVolume, resolveCoef } from '../utils/grades';
@@ -1608,7 +1609,7 @@ const isNewPRBetter = (prType, oldData, newEntry) => {
 
 /**
  * PR 측정 결과 등록. 갱신 룰에 따라 best를 갱신하고 history에 추가.
- * @returns { docId, updated, milestone, best } — updated=true면 신기록
+ * @returns { docId, updated, milestone, best, duplicate } — updated=true면 신기록, duplicate=true면 이미 있어 저장하지 않음
  */
 export const submitPersonalBest = async ({ userName, exercise, prType, intensity, reps, date, note }) => {
     return safeWrite(async () => {
@@ -1625,42 +1626,48 @@ export const submitPersonalBest = async ({ userName, exercise, prType, intensity
 
         const docId = buildPRDocId({ userName, exercise, prType, intensity });
         const docRef = doc(db, 'personalBests', docId);
-        const snap = await getDoc(docRef);
-        const existing = snap.exists() ? snap.data() : null;
-        const updated = isNewPRBetter(prType, existing, newEntry);
+        // 트랜잭션: 느려서 다시 눌러도 같은 측정이 두 번 쌓이지 않고, 오프라인이면 조용히 대기하지 않고 실패로 알린다.
+        const { existing, updated, duplicate } = await runTransaction(db, async (tx) => {
+            const snap = await tx.get(docRef);
+            const existing = snap.exists() ? snap.data() : null;
+            const updated = isNewPRBetter(prType, existing, newEntry);
+            // 코치가 최고 기록을 낮게 고친 뒤 다시 등록하는 경우는 신기록으로 받는다.
+            if (!updated && hasSameMeasurement(existing, newEntry)) return { existing, updated: false, duplicate: true };
 
-        if (existing) {
-            // 갱신: best 덮어쓰기 + history 추가 / 갱신 안되면 history만 추가
-            const updates = {
-                history: arrayUnion(newEntry),
-                updatedAt: serverTimestamp()
-            };
-            if (updated) {
-                updates.intensity = newEntry.intensity;
-                updates.reps = newEntry.reps;
-                updates.date = newEntry.date;
-                updates.note = newEntry.note;
+            if (existing) {
+                // 갱신: best 덮어쓰기 + history 추가 / 갱신 안되면 history만 추가
+                const updates = {
+                    history: arrayUnion(newEntry),
+                    updatedAt: serverTimestamp()
+                };
+                if (updated) {
+                    updates.intensity = newEntry.intensity;
+                    updates.reps = newEntry.reps;
+                    updates.date = newEntry.date;
+                    updates.note = newEntry.note;
+                }
+                tx.update(docRef, updates);
+            } else {
+                tx.set(docRef, {
+                    userName,
+                    exercise,
+                    prType,
+                    intensity: newEntry.intensity,
+                    reps: newEntry.reps,
+                    date: newEntry.date,
+                    note: newEntry.note,
+                    history: [newEntry],
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                });
             }
-            await updateDoc(docRef, updates);
-        } else {
-            await setDoc(docRef, {
-                userName,
-                exercise,
-                prType,
-                intensity: newEntry.intensity,
-                reps: newEntry.reps,
-                date: newEntry.date,
-                note: newEntry.note,
-                history: [newEntry],
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp()
-            });
-        }
+            return { existing, updated, duplicate: false };
+        });
         clearMonthlyPRCache();
         const threshold = PR_REP_THRESHOLDS[exercise];
-        const milestone = prType === 'weightThenReps' && threshold != null && Number(reps?.value) >= threshold;
+        const milestone = !duplicate && prType === 'weightThenReps' && threshold != null && Number(reps?.value) >= threshold;
         // best: 이번 등록 전의 최고 기록(없으면 null) — 넘지 못했을 때 안내에 쓴다.
-        return { docId, updated, milestone, best: existing };
+        return { docId, updated, milestone, best: existing, duplicate };
     });
 };
 

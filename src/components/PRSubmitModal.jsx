@@ -29,6 +29,7 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
     const [date, setDate] = useState(todayStr());
     const [note, setNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [slow, setSlow] = useState(false); // 저장이 5초 넘게 걸림
     const [celebration, setCelebration] = useState(null); // { text, result }
     const [unbeaten, setUnbeaten] = useState(null); // { notice, result } 저장됐지만 최고 기록 미달
 
@@ -79,6 +80,12 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
         }, 1800);
         return () => clearTimeout(t);
     }, [celebration, onClose, onSubmitted]);
+
+    useEffect(() => {
+        if (!submitting) return;
+        const t = setTimeout(() => setSlow(true), 5000);
+        return () => { clearTimeout(t); setSlow(false); };
+    }, [submitting]);
 
     const closeUnbeaten = () => {
         onSubmitted?.(unbeaten.result);
@@ -356,6 +363,9 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
                     />
                 </div>
 
+                {submitting && slow && (
+                    <p className="pr-slow-notice" role="status">저장이 늦어지고 있어요. 네트워크가 느린 것 같아요. 앱을 끄지 말고 잠시만 기다려주세요.</p>
+                )}
                 <div className="pr-modal-actions">
                     <button className="pr-btn-cancel" onClick={onClose} disabled={submitting}>취소</button>
                     <button className="pr-btn-submit" onClick={handleSubmit} disabled={submitting}>
