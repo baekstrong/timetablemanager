@@ -51,7 +51,7 @@ describe('본인 성장 정보 조회·확인 — Firestore 전부 mock', () => 
     it('조회만 하며 소유자와 미확인 상태를 반환하고 미계산 XP를 0으로 만들지 않는다', async () => {
         expect(await growth.getStudentGrowth(' 학생 ')).toMatchObject({ userName: '학생', xp: 1500, gradeSeen: 'e1', tier: 'steady' });
         users['users/미계산'] = {};
-        expect(await growth.getStudentGrowth('미계산')).toEqual({ userName: '미계산', xp: null, grade: null, gradeSeen: null, tier: null, tierMonth: null, prevTier: null, tierIntroPending: false });
+        expect(await growth.getStudentGrowth('미계산')).toEqual({ userName: '미계산', xp: null, grade: null, gradeSeen: null, tier: null, tierMonth: null, prevTier: null, tierIntroPending: false, graduated: false });
         expect(mocks.runTransaction).not.toHaveBeenCalled();
         expect(mocks.setDoc).not.toHaveBeenCalled();
         expect(mocks.updateDoc).not.toHaveBeenCalled();

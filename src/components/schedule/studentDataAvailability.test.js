@@ -102,6 +102,12 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('수강생 첫 화면의 종료 안내', () => {
+    it.each([[true, true], [null, true], [false, false]])('명예 졸업자(%s)면 종료 안내를 숨긴다', (graduated, hidden) => {
+        const schedule = renderWeekly({ studentGrowth: { graduated } }).find(node => node.type === StudentSchedule);
+        expect(schedule.props.suppressCourseNotice).toBe(hidden);
+        expect(renderCourseNotice({ suppressCourseNotice: hidden }).includes('오늘은 마지막 수업일입니다')).toBe(!hidden);
+    });
+
     it.each(['mine', 'all'])('종료일 당일에는 어느 탭에서도 마지막 수업 팝업을 표시한다 (%s)', tab => {
         const { nodes } = renderStudent({ studentData: lastDayStudent, now: new Date('2026-10-08T23:59:59') });
         const view = nodes.find(node => node.type === StudentClassView);

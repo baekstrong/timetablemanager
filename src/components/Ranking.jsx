@@ -13,6 +13,7 @@ import {
     updatePersonalBest,
     getTierMap
 } from '../services/firebaseService';
+import { formatPRValue } from '../utils/prFormat';
 import PRSubmitModal from './PRSubmitModal';
 import TierBadge from './TierBadge';
 import {
@@ -38,23 +39,6 @@ import './Ranking.css';
 const numVal = (v) => {
     const n = parseFloat(v);
     return isNaN(n) ? 0 : n;
-};
-
-const formatPRValue = (pr) => {
-    const i = pr.intensity || {};
-    const r = pr.reps || {};
-    switch (pr.prType) {
-        case 'oneRM':
-            return `${i.value}${i.unit || 'kg'}`;
-        case 'weightThenReps':
-            return `${i.value}${i.unit || 'kg'} × ${r.value}회`;
-        case 'timeHold':
-            return `${r.value}초`;
-        case 'bodyweightReps':
-            return `${r.value}회`;
-        default:
-            return '-';
-    }
 };
 
 // 정렬용 단일 metric (랭킹 비교)

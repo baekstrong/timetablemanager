@@ -19,6 +19,7 @@ function growthSnapshot(userName, data) {
         tierMonth: data.tierMonth || null,
         prevTier: data.prevTier || null,
         tierIntroPending: data.tierIntroPending === true,
+        graduated: data.graduated === true,
     };
 }
 

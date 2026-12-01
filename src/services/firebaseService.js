@@ -1608,7 +1608,7 @@ const isNewPRBetter = (prType, oldData, newEntry) => {
 
 /**
  * PR 측정 결과 등록. 갱신 룰에 따라 best를 갱신하고 history에 추가.
- * @returns { docId, updated: boolean } — updated=true면 신기록
+ * @returns { docId, updated, milestone, best } — updated=true면 신기록
  */
 export const submitPersonalBest = async ({ userName, exercise, prType, intensity, reps, date, note }) => {
     return safeWrite(async () => {
@@ -1659,7 +1659,8 @@ export const submitPersonalBest = async ({ userName, exercise, prType, intensity
         clearMonthlyPRCache();
         const threshold = PR_REP_THRESHOLDS[exercise];
         const milestone = prType === 'weightThenReps' && threshold != null && Number(reps?.value) >= threshold;
-        return { docId, updated, milestone };
+        // best: 이번 등록 전의 최고 기록(없으면 null) — 넘지 못했을 때 안내에 쓴다.
+        return { docId, updated, milestone, best: existing };
     });
 };
 

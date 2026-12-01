@@ -223,3 +223,13 @@
 @media (max-width: 400px) { .pr-type-grid { grid-template-columns: minmax(0, 1fr); } }
 
 .pr-modal-title { word-break: keep-all; }
+
+/* 저장됐지만 최고 기록을 넘지 못했을 때의 안내 */
+.pr-result-exercise { margin: 0.25rem 0 1rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.pr-result-rows { margin: 0; border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.pr-result-rows > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.75rem 1rem; }
+.pr-result-rows > div + div { border-top: 1px solid var(--hairline); }
+.pr-result-rows dt { color: var(--text-secondary); flex-shrink: 0; }
+.pr-result-rows dd { margin: 0; font-weight: 700; color: var(--text); text-align: right; }
+.pr-result-rows small { display: block; font-weight: 400; color: var(--text-secondary); }
+.pr-result-message { margin: 1rem 0 0; color: var(--text); line-height: 1.6; word-break: keep-all; }

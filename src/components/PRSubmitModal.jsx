@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { submitPersonalBest, setPRCelebrationPending } from '../services/firebaseService';
+import { unbeatenRecordNotice } from '../utils/prFormat';
 import './PRSubmitModal.css';
 
 const PR_TYPE_OPTIONS = [
@@ -28,7 +29,8 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
     const [date, setDate] = useState(todayStr());
     const [note, setNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
-    const [celebration, setCelebration] = useState(null);
+    const [celebration, setCelebration] = useState(null); // { text, result }
+    const [unbeaten, setUnbeaten] = useState(null); // { notice, result } 저장됐지만 최고 기록 미달
 
     // iOS에서는 overflow:hidden만으로 배경의 터치 스크롤을 막을 수 없다.
     useEffect(() => {
@@ -72,11 +74,16 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
     useEffect(() => {
         if (!celebration) return;
         const t = setTimeout(() => {
-            setCelebration(null);
+            onSubmitted?.(celebration.result);
             onClose();
         }, 1800);
         return () => clearTimeout(t);
-    }, [celebration, onClose]);
+    }, [celebration, onClose, onSubmitted]);
+
+    const closeUnbeaten = () => {
+        onSubmitted?.(unbeaten.result);
+        onClose();
+    };
 
     const filteredExerciseOptions = useMemo(() => {
         const q = exercise.trim().toLowerCase();
@@ -116,22 +123,18 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
 
         try {
             setSubmitting(true);
-            const result = await submitPersonalBest({
-                userName: studentName,
-                exercise: exercise.trim(),
-                prType,
-                intensity,
-                reps,
-                date,
-                note: note.trim()
-            });
+            const entry = { userName: studentName, exercise: exercise.trim(), prType, intensity, reps, date, note: note.trim() };
+            const result = await submitPersonalBest(entry);
             const isSelf = studentName === user.username;
             if (isSelf && (result.milestone || result.updated)) {
                 // 본인 신기록/기준통과 → 축하 배너 표시. onClose는 자동닫기 effect가 호출.
-                setCelebration(result.milestone
-                    ? `🏆 ${exercise.trim()} 기준 통과! 다음 중량으로 올라가도 좋아요!`
-                    : '🎉 신기록 축하합니다!');
-                onSubmitted?.(result);
+                // onSubmitted는 부모가 모달을 닫으므로 배너가 끝난 뒤에 부른다.
+                setCelebration({
+                    text: result.milestone
+                        ? `🏆 ${exercise.trim()} 기준 통과! 다음 중량으로 올라가도 좋아요!`
+                        : '🎉 신기록 축하합니다!',
+                    result,
+                });
                 return;
             }
             if (!isSelf && (result.updated || result.milestone)) {
@@ -141,7 +144,13 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
                     kind: result.milestone ? 'milestone' : 'record',
                 });
             }
-            // 신기록 아님(본인) 또는 플래그 저장 완료(코치) → 조용히 닫기
+            // 최고 기록을 넘지 못함 → 저장됐다는 안내를 보여주고 확인을 눌러야 닫는다.
+            const notice = unbeatenRecordNotice(result, entry);
+            if (notice) {
+                setUnbeaten({ notice, result });
+                return;
+            }
+            // 코치가 대신 등록한 신기록 → 바로 닫기
             onSubmitted?.(result);
             onClose();
         } catch (err) {
@@ -153,7 +162,7 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
     };
 
     return createPortal(
-        <div className="pr-modal-overlay" onClick={celebration ? undefined : onClose}>
+        <div className="pr-modal-overlay" onClick={celebration || submitting ? undefined : unbeaten ? closeUnbeaten : onClose}>
             <div className="pr-modal-content" onClick={(e) => e.stopPropagation()} style={{ position: 'relative' }}>
                 {celebration && (
                     <div style={{
@@ -170,7 +179,7 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
                         padding: '32px',
                     }}>
                         <div style={{ fontSize: '2.5rem', lineHeight: 1 }}>
-                            {celebration.startsWith('🏆') ? '🏆' : '🎉'}
+                            {celebration.text.startsWith('🏆') ? '🏆' : '🎉'}
                         </div>
                         <div style={{
                             fontSize: '1.1rem',
@@ -179,10 +188,24 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
                             textAlign: 'center',
                             lineHeight: 1.4,
                         }}>
-                            {celebration.replace(/^[🏆🎉]\s*/u, '')}
+                            {celebration.text.replace(/^[🏆🎉]\s*/u, '')}
                         </div>
                     </div>
                 )}
+                {unbeaten ? (
+                    <div className="pr-result" role="alertdialog" aria-labelledby="pr-result-title" aria-describedby="pr-result-message">
+                        <h2 id="pr-result-title" className="pr-modal-title">{unbeaten.notice.title}</h2>
+                        <p className="pr-result-exercise">{exercise.trim()}</p>
+                        <dl className="pr-result-rows">
+                            <div><dt>이번 기록</dt><dd>{unbeaten.notice.current}</dd></div>
+                            <div><dt>최고 기록</dt><dd>{unbeaten.notice.best}{unbeaten.notice.bestDate && <small>{unbeaten.notice.bestDate}</small>}</dd></div>
+                        </dl>
+                        <p id="pr-result-message" className="pr-result-message">{unbeaten.notice.message}</p>
+                        <div className="pr-modal-actions">
+                            <button type="button" className="pr-btn-submit" autoFocus onClick={closeUnbeaten}>확인</button>
+                        </div>
+                    </div>
+                ) : (<>
                 <div className="pr-modal-header">
                     <h2 className="pr-modal-title">공식 측정 기록 등록</h2>
                     <button className="pr-modal-close" onClick={onClose}>×</button>
@@ -339,6 +362,7 @@ const PRSubmitModal = ({ user, students, defaultStudent, exerciseSuggestions = [
                         {submitting ? '저장 중…' : '등록'}
                     </button>
                 </div>
+                </>)}
             </div>
         </div>,
         document.body

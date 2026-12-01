@@ -38,6 +38,8 @@ export function useStudentGrowth({ user, gender = '', ready = true, readOnly = f
     return {
         tier: current?.profile?.tier,
         xp: current?.profile?.xp,
+        // 명예 졸업 여부. 아직 모르면 null, 끝내 못 읽으면 false(기존 안내 유지).
+        graduated: current?.profile ? current.profile.graduated === true : current?.error ? false : null,
         loading: !current || current.loading || (!ready && !readOnly),
         error: current?.error || '',
         ...changes,

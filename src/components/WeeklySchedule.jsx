@@ -707,7 +707,7 @@ const WeeklySchedule = ({ user, studentData, studentGrowth, pushReadOnly = false
             {mode === 'student' && (
                 <StudentSchedule
                     user={user}
-                    suppressCourseNotice={hasContractNotification}
+                    suppressCourseNotice={hasContractNotification || Boolean(studentGrowth && studentGrowth.graduated !== false)}
                     mode={mode}
                     students={students}
                     weekDates={weekDates}
