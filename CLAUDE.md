@@ -699,7 +699,7 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - **신청 차단 명단 (2026-11-14 사용자 요청)**: 코치 `신규 → 차단 명단` 탭(`RegistrationBlocklistManager`)에서 이름·핸드폰 번호(둘 중 하나 이상)·메모를 넣으면 **이름 또는 번호 하나만 같아도** 공개 신규 수강·대기·상담 신청이 접수되지 않는다. 정본 `registrationBlocklist/main` = `{entries, names, phones, updatedAt}` (코치만 읽기·쓰기). 공개 화면은 명단을 읽지 않고, Firestore 규칙 `notBlocked`가 `newStudentRegistrations`·`recruitmentConsultations` 생성 때 `names`/`phones`와 비교한다 — 정규화(이름 공백 제거+소문자, 번호 숫자만)를 `utils/registrationBlocklist.js`와 규칙에서 **같게 유지할 것**. 거부되면 신청자에겐 차단 사실 대신 `근력학교로 직접 문의해주세요`만 보인다. 코치 직접 등록은 막지 않는다. 운영 규칙 배포 `c8bedb8e-…`(운영 규칙에 이 변경만 3-way 병합, Rules API 테스트 16건·readback 일치). 이름은 NFC로 보내고, 정규화 후 빈 이름(자모 분해 등)의 공개 신청은 거부. 이름은 철자만 바꿔도 피할 수 있으니 번호가 주된 기준.
 - **입학반 다른 날짜 문의 제거 (2026-10-26)**: 지정일보다 일찍 당기려는 악용만 있어 신청 화면에서 `다른 날짜 문의` 달력·사유 입력을 뺐다. 입학반은 지정일 선택만 가능하며 제출 `entranceInquiry`는 항상 빈 값. 서버 검증·코치 화면의 문의 처리 경로는 예전 신청 표시용으로 남아 있다.
 - **정규 신청은 같은 요일에 한 교시만**(2026-10-23): 같은 요일 다른 교시를 누르면 그 교시로 바뀐다. 대기 신청은 가능한 시간 여러 개라 허용. 저장 트랜잭션에서도 `assertRegularSlots`로 재검증한다.
-- **신규 배정 여석은 현재 활성 시간표 기준**: 코치 `신규 전용` 화면의 기준이 정본이다. `computeSlotOccupancy`는 D열 `요일 및 시간`과 pending 신규 신청을 합산하며, 미리 등록된 다음 시간표는 아직 선반영하지 않는다. 외부 신규 신청 페이지와 신규 대기 여석 판정도 반드시 이 계산을 공유한다.
+- **신규 배정 여석은 현재 활성 시간표 기준**: 코치 `신규 전용` 화면의 기준이 정본이다. `computeSlotOccupancy`는 D열 `요일 및 시간`, 미리 등록된 다음 시간표(`_nextSchedule`, 시간표의 `시작지연` 칸), pending 신규 신청을 합산한다(같은 사람 같은 칸은 1명). 다음 시간표 반영은 2026-12-03 사용자 결정(이지연님 계약변경 사례) — 그 전엔 선반영하지 않았다. 공개 신청 화면의 `/occupancy`도 같은 함수를 쓰므로 Netlify sheets 재배포 후 반영된다. 외부 신규 신청 페이지와 신규 대기 여석 판정도 반드시 이 계산을 공유한다.
 
 **승인** (CoachNewStudents):
 

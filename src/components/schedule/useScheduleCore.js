@@ -86,7 +86,7 @@ export function useScheduleCore({
         return transformGoogleSheetsData(students);
     }, [students, readOnly, user?.role, mode]);
 
-    // 코치 "신규 전용"을 정본으로 현재 활성 시간표 + pending 신규 신청을 센다.
+    // 코치 "신규 전용"을 정본으로 현재 활성 시간표 + 다음 등록 시간표(시작지연) + pending 신규 신청을 센다.
     // 외부 신규 신청 페이지와 같은 계산을 공유해 두 화면의 여석을 일치시킨다.
     const newStudentSlotOccupancy = useMemo(
         () => computeSlotOccupancy(students || [], pendingRegistrations, parseScheduleString),
@@ -476,7 +476,7 @@ export function useScheduleCore({
             : [];
 
         if (mode === 'student' && user?.role === 'coach') {
-            // Coach "신규 전용" mode: 현재 활성 시간표 + pending 신규 신청
+            // Coach "신규 전용" mode: 현재 활성 시간표 + 다음 등록 시간표 + pending 신규 신청
             currentCount = newStudentSlotOccupancy[`${day}-${periodObj.id}`] || 0;
             availableSeats = Math.max(0, MAX_CAPACITY - currentCount);
             isFull = availableSeats === 0;

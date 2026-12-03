@@ -35,16 +35,23 @@ describe('computeSlotOccupancy', () => {
         expect(occ['월-5']).toBe(2);
     });
 
-    // 운영 기준: 미리 등록한 다음 시간표가 있어도 신규 여석은 현재 활성 시간표로 센다.
-    it('다음 등록 시간표가 있어도 현재 슬롯에서 센다', () => {
+    // 2026-12-03: 미리 등록한 다음 시간표 칸(시작지연)도 찬 자리로 센다. 현재 칸도 그대로 센다.
+    it('다음 등록 시간표 칸과 현재 칸을 모두 센다', () => {
         const students = [
             s('가', '월5'), s('나', '월5'), s('다', '월5'),
             s('라', '월5'), s('마', '월5'), s('바', '월5'), // 월5에 이미 6명
             s('X', '화5', { _nextSchedule: '월5' }),        // 화5 활성이지만 다음 달 월5로 이동
         ];
         const occ = computeSlotOccupancy(students, [], parse);
-        expect(occ['월-5']).toBe(6); // 다음 시간표는 아직 반영하지 않음
-        expect(occ['화-5']).toBe(1); // 현재 활성 슬롯에서 카운트
+        expect(occ['월-5']).toBe(7); // 다음 등록 칸(시작지연)도 찬 자리
+        expect(occ['화-5']).toBe(1); // 현재 활성 슬롯도 그대로
+    });
+
+    it('현재와 다음 시간표에 같은 칸이 있으면 한 번만 센다', () => {
+        const occ = computeSlotOccupancy([s('가', '화4목4', { _nextSchedule: '월4목4' })], [], parse);
+        expect(occ['목-4']).toBe(1);
+        expect(occ['월-4']).toBe(1);
+        expect(occ['화-4']).toBe(1);
     });
 
     it('현재 시간표만 있으면 해당 슬롯에서 센다', () => {

@@ -9,9 +9,10 @@ export function getPendingNamesForSlot(pendingRegistrations = [], day, period) {
 /**
  * 신규 등록 시간표 그리드의 슬롯별 인원수 계산 (순수 로직).
  *
- * 핵심 규칙: 각 수강생은 현재 활성 시간표(D열 `요일 및 시간`) 기준으로 센다.
- * 미리 등록된 다음 시간표(`_nextSchedule`)는 아직 좌석 점유에 반영하지 않는다.
- * 코치 "신규 전용" 시간표와 같은 기준이며, pending 신규 신청만 추가로 합산한다.
+ * 핵심 규칙: 각 수강생은 현재 활성 시간표(D열 `요일 및 시간`)와
+ * 미리 등록된 다음 시간표(`_nextSchedule`)의 칸을 모두 찬 것으로 센다(같은 칸은 1명).
+ * 다음 등록 칸은 시간표에서 '시작지연'으로 보이는 자리라 신규에게 주면 안 된다(2026-12-03 사용자 결정, 이지연님 사례).
+ * 코치 "신규 전용" 시간표와 같은 기준이며, pending 신규 신청도 추가로 합산한다.
  *
  * @param {Array} students - 이름당 활성 등록 1행으로 dedup된 목록 (getAllStudentsFromAllSheets)
  * @param {Array} pendingRegistrations - Firebase 신규 신청 pending (requestedSlots 포함)
@@ -30,9 +31,10 @@ export function computeSlotOccupancy(students = [], pendingRegistrations = [], p
     students.forEach((student) => {
         const name = student['이름'];
         if (!name) return;
-        const scheduleStr = student['요일 및 시간'];
-        if (!scheduleStr) return;
-        parse(scheduleStr).forEach(({ day, period }) => addName(day, period, name));
+        [student['요일 및 시간'], student._nextSchedule].forEach((scheduleStr) => {
+            if (!scheduleStr) return;
+            parse(scheduleStr).forEach(({ day, period }) => addName(day, period, name));
+        });
     });
 
     pendingRegistrations.forEach((reg) => {

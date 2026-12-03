@@ -1411,7 +1411,7 @@ export const getAllStudentsFromAllSheets = async () => {
 
     // 다음(미리) 등록이 있으면 메타데이터를 보존한다.
     // _nextStartDate는 이미 재등록한 학생을 '재등록 지연'으로 오탐하지 않게 한다.
-    // _nextSchedule은 다음 등록 정보이며, 신규 여석은 이 값이 아닌 현재 D열로 센다.
+    // _nextSchedule은 다음 등록 시간표이며, 신규 여석은 현재 D열과 이 값을 모두 찬 자리로 센다.
     if (activeIdx < registrations.length - 1) {
       active._nextStartDate = getStudentField(registrations[activeIdx + 1], '시작날짜');
       active._nextSchedule = getStudentField(registrations[activeIdx + 1], '요일 및 시간');
