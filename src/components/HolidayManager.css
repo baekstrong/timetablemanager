@@ -1,0 +1,14 @@
+.holiday-list-card { margin-bottom: 24px; padding: 16px; background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--r-card); }
+.holiday-list-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.holiday-list-header h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); }
+.holiday-year-nav { display: flex; align-items: center; gap: 8px; }
+.holiday-year-nav strong { min-width: 64px; text-align: center; font-size: 15px; color: var(--text); }
+.holiday-year-nav button { width: 32px; height: 32px; border: 1px solid var(--hairline); border-radius: var(--r-chip); background: var(--surface); color: var(--text-secondary); cursor: pointer; }
+.holiday-list-empty { margin: 0; font-size: 14px; color: var(--text-muted); }
+.holiday-list-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.holiday-chip { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 6px 6px 10px; background: var(--canvas-tint); border: 1px solid var(--hairline); border-radius: var(--r-chip); font-size: 13px; }
+.holiday-chip-date { flex: none; font-weight: 700; color: var(--text); }
+.holiday-chip-reason { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.holiday-chip button { flex: none; width: 28px; height: 28px; border: none; border-radius: var(--r-chip); background: transparent; color: var(--error); cursor: pointer; font-size: 13px; }
+.holiday-chip button:hover:not(:disabled) { background: #E94E581A; }
+.holiday-chip button:disabled { opacity: .4; cursor: default; }

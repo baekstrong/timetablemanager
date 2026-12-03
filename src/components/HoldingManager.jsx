@@ -1,3 +1,4 @@
+import { KOREAN_HOLIDAYS } from '../data/mockData';
 import ReviewModal from '../features/today/ReviewModal';
 import { useState, useMemo, useEffect } from 'react';
 import { useGoogleSheets } from '../contexts/GoogleSheetsContext';
@@ -35,25 +36,8 @@ const getCountedHolidayMakeupDates = async (studentName, loadMakeups) => {
     return [...new Set(makeups.map(m => m.originalClass?.date).filter(Boolean))];
 };
 
-// 한국 공휴일 데이터 (2026년 기준)
-const KOREAN_HOLIDAYS_2026 = {
-    '2026-01-01': '신정',
-    '2026-02-16': '설날',
-    '2026-02-17': '설날',
-    '2026-02-18': '설날',
-    '2026-03-01': '3·1절',
-    '2026-05-01': '노동절',
-    '2026-05-05': '어린이날',
-    '2026-05-25': '부처님 오신 날',
-    '2026-06-06': '현충일',
-    '2026-08-15': '광복절',
-    '2026-09-24': '추석',
-    '2026-09-25': '추석',
-    '2026-09-26': '추석',
-    '2026-10-03': '개천절',
-    '2026-10-09': '한글날',
-    '2026-12-25': '크리스마스'
-};
+// 한국 공휴일은 mockData의 KOREAN_HOLIDAYS 하나만 쓴다(연도별 사본을 두면 새해 추가를 빠뜨린다).
+const KOREAN_HOLIDAYS_2026 = KOREAN_HOLIDAYS;
 
 // 특정 날짜가 공휴일인지 확인
 const isHoliday = (date) => {

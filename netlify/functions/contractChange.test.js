@@ -20,6 +20,17 @@ const mock = (rows = [original]) => ({ spreadsheets: {
 } });
 
 describe('계약변경 Sheets 원자적 저장', () => {
+    it('표 아래 빈 줄이 있으면 마지막 데이터 바로 아래 줄에 쓴다', async () => {
+        const sheets = mock();
+        const get = sheets.spreadsheets.get.getMockImplementation();
+        sheets.spreadsheets.get.mockImplementation(async args => args.ranges ? get(args)
+            : { data: { sheets: [{ properties: { title: sheetName, sheetId: 7, gridProperties: { rowCount: 49 } } }] } });
+        await save(sheets, 'test', input());
+        const requests = sheets.spreadsheets.batchUpdate.mock.calls[0][0].resource.requests;
+        expect(requests[1].appendCells).toBeUndefined();
+        expect(requests[1].updateCells.range).toMatchObject({ sheetId: 7, startRowIndex: 3, endRowIndex: 4 });
+        expect(requests[1].updateCells.rows[0].values[5].userEnteredValue.stringValue).toBe('계약변경');
+    });
     it('D/E만 수정하고 appendCells를 같은 요청에 넣어 기존 G/H·결제를 보존한다', async () => {
         const sheets = mock(); await save(sheets, 'test', input());
         const requests = sheets.spreadsheets.batchUpdate.mock.calls[0][0].resource.requests;

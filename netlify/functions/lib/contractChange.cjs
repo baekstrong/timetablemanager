@@ -51,10 +51,18 @@ module.exports = async function saveContractChange(sheets, spreadsheetId, input)
   const template = styleResponse.data.sheets?.[0]?.data?.[0]?.rowData?.[0]?.values;
   if (!Array.isArray(template)) fail('새 행의 서식을 확인하지 못했습니다.');
   const newRow = [...row]; newRow[0] = number;
-  requests.push({ appendCells: { sheetId: target.sheetId,
-    rows: [{ values: newRow.map((value, index) => ({ userEnteredFormat: template[index]?.userEnteredFormat || {},
-      ...(template[index]?.dataValidation ? { dataValidation: template[index].dataValidation } : {}), userEnteredValue: [0, 2, 6, 7, 8, 9].includes(index) && value !== '' && Number.isFinite(Number(value))
-      ? { numberValue: Number(value) } : { stringValue: String(value ?? '') } })) }], fields: 'userEnteredValue,userEnteredFormat,dataValidation' } });
+  const rows = [{ values: newRow.map((value, index) => ({ userEnteredFormat: template[index]?.userEnteredFormat || {},
+    ...(template[index]?.dataValidation ? { dataValidation: template[index].dataValidation } : {}), userEnteredValue: [0, 2, 6, 7, 8, 9].includes(index) && value !== '' && Number.isFinite(Number(value))
+    ? { numberValue: Number(value) } : { stringValue: String(value ?? '') } })) }];
+  const fields = 'userEnteredValue,userEnteredFormat,dataValidation';
+  // 표 아래에 미리 만들어 둔 빈 줄이 있으면 마지막 데이터 바로 아래 줄에 쓴다.
+  // appendCells는 시트 맨 끝(빈 줄 다음)에 붙여 50행처럼 동떨어진 곳에 들어갔다(2026-12-03 이지연님 사례).
+  const firstEmpty = targetRows.length;
+  if (Number(target.gridProperties?.rowCount) > firstEmpty) {
+    requests.push({ updateCells: { range: { sheetId: target.sheetId, startRowIndex: firstEmpty, endRowIndex: firstEmpty + 1, startColumnIndex: 0, endColumnIndex: 18 }, rows, fields } });
+  } else {
+    requests.push({ appendCells: { sheetId: target.sheetId, rows, fields } });
+  }
   await sheets.spreadsheets.batchUpdate({ spreadsheetId, resource: { requests } });
   return { success: true };
 };

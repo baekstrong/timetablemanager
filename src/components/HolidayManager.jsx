@@ -3,6 +3,7 @@ import { createHoliday, getHolidays, deleteHoliday } from '../services/firebaseS
 import { applyHolidayDeltaToEndDates } from '../services/googleSheetsService';
 import { KOREAN_HOLIDAYS } from '../data/mockData';
 import './HoldingManager.css';
+import './HolidayManager.css';
 
 // 로컬 날짜를 YYYY-MM-DD 형식으로 변환
 const formatLocalDate = (date) => {
@@ -22,6 +23,11 @@ const HolidayManager = ({ user, onBack }) => {
     // 달력 월 선택 (기본값: 현재 월)
     const [calendarYear, setCalendarYear] = useState(new Date().getFullYear());
     const [calendarMonth, setCalendarMonth] = useState(new Date().getMonth());
+
+    // 목록은 달력에서 보고 있는 연도의 휴일만, 날짜순
+    const yearHolidays = useMemo(() => holidays
+        .filter(h => String(h.date || '').startsWith(`${calendarYear}-`))
+        .sort((a, b) => a.date.localeCompare(b.date)), [holidays, calendarYear]);
 
     // Firebase에서 휴일 데이터 로드
     useEffect(() => {
@@ -252,53 +258,31 @@ const HolidayManager = ({ user, onBack }) => {
                     </div>
                 </div>
 
-                {/* 현재 설정된 휴일 목록 */}
-                {holidays.length > 0 && (
-                    <div className="info-card" style={{ marginBottom: '24px', background: 'var(--accent-10)', borderColor: 'var(--accent-30)' }}>
-                        <div className="info-icon">📋</div>
-                        <div className="info-content">
-                            <h3 style={{ color: 'var(--accent)' }}>설정된 휴일 목록</h3>
-                            <div style={{ marginTop: '12px' }}>
-                                {holidays.map(holiday => (
-                                    <div key={holiday.id} style={{
-                                        display: 'flex',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center',
-                                        padding: '8px 12px',
-                                        background: '#fff',
-                                        borderRadius: '6px',
-                                        marginBottom: '8px',
-                                        border: '1px solid #e5e7eb'
-                                    }}>
-                                        <div>
-                                            <strong>{holiday.date}</strong>
-                                            {holiday.reason && (
-                                                <span style={{ marginLeft: '8px', color: '#6b7280', fontSize: '14px' }}>
-                                                    ({holiday.reason})
-                                                </span>
-                                            )}
-                                        </div>
-                                        <button
-                                            onClick={() => handleDeleteHoliday(holiday.id)}
-                                            disabled={isDeleting === holiday.id || isSubmitting}
-                                            style={{
-                                                padding: '4px 8px',
-                                                background: '#dc2626',
-                                                color: 'white',
-                                                border: 'none',
-                                                borderRadius: '4px',
-                                                cursor: 'pointer',
-                                                fontSize: '12px'
-                                            }}
-                                        >
-                                            {isDeleting === holiday.id ? '삭제 중...' : '삭제'}
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
+                {/* 설정된 휴일 목록: 보고 있는 연도만, 여러 칸으로 촘촘히 (2026-12-03 사용자 요청) */}
+                <div className="holiday-list-card">
+                    <div className="holiday-list-header">
+                        <h3>설정된 휴일</h3>
+                        <div className="holiday-year-nav">
+                            <button type="button" onClick={() => setCalendarYear(y => y - 1)} aria-label="이전 연도">◀</button>
+                            <strong>{calendarYear}년</strong>
+                            <button type="button" onClick={() => setCalendarYear(y => y + 1)} aria-label="다음 연도">▶</button>
                         </div>
                     </div>
-                )}
+                    {yearHolidays.length === 0
+                        ? <p className="holiday-list-empty">{calendarYear}년에 설정한 휴일이 없습니다.</p>
+                        : <ul className="holiday-list-grid">
+                            {yearHolidays.map(holiday => {
+                                const d = new Date(`${holiday.date}T00:00:00`);
+                                return <li key={holiday.id} className="holiday-chip">
+                                    <span className="holiday-chip-date">{d.getMonth() + 1}/{d.getDate()}({'일월화수목금토'[d.getDay()]})</span>
+                                    <span className="holiday-chip-reason" title={holiday.reason || ''}>{holiday.reason || '휴무'}</span>
+                                    <button type="button" onClick={() => handleDeleteHoliday(holiday.id)}
+                                        disabled={isDeleting === holiday.id || isSubmitting}
+                                        aria-label={`${holiday.date} 휴일 삭제`}>{isDeleting === holiday.id ? '…' : '✕'}</button>
+                                </li>;
+                            })}
+                        </ul>}
+                </div>
 
                 {/* 달력 */}
                 <div className="calendar-card">
