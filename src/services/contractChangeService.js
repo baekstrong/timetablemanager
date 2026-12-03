@@ -21,12 +21,76 @@ export async function loadContractRegistrations(name) {
     }));
 }
 
+const CHANGEABLE_TYPES = ['신규', '재등록', '계약변경'];
+// 계약변경할 수 있는 등록: 시간표가 있고 아직 끝나지 않은 신규·재등록·계약변경 행 (수강 중 + 미리 등록).
+export function changeableRegistrations(entries, now = new Date()) {
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return entries.filter(e => {
+        const start = parseSheetDate(field(e.student, '시작날짜')), end = parseSheetDate(field(e.student, '종료날짜'));
+        return start && end && end >= today && String(field(e.student, '요일 및 시간') || '').trim() && CHANGEABLE_TYPES.includes(field(e.student, '신규/재등록'));
+    }).sort((a, b) => parseSheetDate(field(a.student, '시작날짜')) - parseSheetDate(field(b.student, '시작날짜')));
+}
+
+const validateSchedule = (frequency, schedule) => {
+    const slots = parseScheduleString(schedule);
+    if (![2, 3, 4].includes(frequency) || slots.length !== frequency || new Set(slots.map(s => s.day)).size !== frequency ||
+        slots.some(s => !DAYS.includes(s.day) || !PERIODS.some(p => p.id === s.period && p.type !== 'free')) || slots.map(s => `${s.day}${s.period}`).join('') !== schedule) {
+        throw new Error('주 횟수에 맞는 정규 시간표를 선택해주세요.');
+    }
+};
+
+const contractDifference = (student, frequency, months, amount) => {
+    const oldPrice = PRICING.find(p => p.frequency === Number(field(student, '주횟수')))?.baseCost;
+    const newPrice = PRICING.find(p => p.frequency === frequency).baseCost;
+    const difference = amount ?? ((newPrice - (oldPrice || newPrice)) * months / 10000);
+    if (!Number.isFinite(Number(difference)) || Number(difference) < 0) throw new Error('추가 결제액은 0 이상의 만원 단위로 입력해주세요. 환불은 별도 처리해주세요.');
+    return difference;
+};
+
+// 아직 시작하지 않은 미리 등록의 계약변경 (2026-12-03 사용자 요청, 이지연님 사례).
+// 소진이 없으므로 원래 시작일 이후 새 시간표의 첫 수업일부터 전체 횟수를 다시 깐다.
+// 기존 행은 결제 기록으로 남기고(D만 비움) 추가 결제는 새 '계약변경' 행에 적는다 — 카드 결제 내역과 맞추기 위해.
+function buildFutureContractChangePlan({ entry, entries, frequency, schedule, holidays, now, amount, paymentDate, paymentMethod, paid, id }) {
+    const student = entry.student;
+    const start = parseSheetDate(field(student, '시작날짜'));
+    const oldSchedule = field(student, '요일 및 시간');
+    if (!CHANGEABLE_TYPES.includes(field(student, '신규/재등록'))) throw new Error('신규·재등록·계약변경 등록만 변경할 수 있습니다.');
+    validateSchedule(frequency, schedule);
+    if (Number(field(student, '주횟수')) === frequency && schedule === oldSchedule) throw new Error('변경할 주 횟수 또는 시간표를 선택해주세요.');
+    const holding = parseHoldingStatus(field(student, '홀딩 사용여부'));
+    const total = frequency * 4 * holding.months;
+    const days = parseScheduleString(schedule).map(s => dayNumber(s.day));
+    let newStart = new Date(start);
+    for (let guard = 0; guard < 400 && (!days.includes(newStart.getDay()) || isHolidayDate(newStart, holidays)); guard++) newStart = nextDay(newStart);
+    const newEnd = calculateEndDateWithHolidays(newStart, total, schedule, holidays, []);
+    if (!newEnd) throw new Error('종료일을 계산하지 못했습니다.');
+    const others = entries.filter(e => e !== entry && String(field(e.student, '요일 및 시간') || '').trim());
+    if (others.some(e => { const s = parseSheetDate(field(e.student, '시작날짜')), en = parseSheetDate(field(e.student, '종료날짜'));
+        return s && en && s <= start && en >= newStart; })) throw new Error('새 시작일이 이전 등록 기간과 겹칩니다. 이전 등록 종료일을 확인해주세요.');
+    if (others.some(e => { const s = parseSheetDate(field(e.student, '시작날짜')); return s && s > start && s <= newEnd; })) {
+        throw new Error('변경 종료일이 그 다음 미리 등록과 겹칩니다. 다음 등록 일정을 먼저 조정해주세요.');
+    }
+    const fromISO = isoDay(newStart);
+    const metadata = { v: 1, id, from: fromISO, consumed: 0, reserved: 0, segments: [], reservations: [] };
+    const difference = contractDifference(student, frequency, holding.months, amount);
+    const row = Array.from({ length: 18 }, (_, i) => entry.row[i] ?? '');
+    row[0] = ''; row[2] = String(frequency); row[3] = schedule;
+    const changeMemo = `${isoDay(now).slice(2).replaceAll('-', '.')} 계약변경(시작 전): 주${field(student, '주횟수')}회 ${oldSchedule} → 주${frequency}회 ${schedule} (총 ${total}회)`;
+    row[4] = contractChangeNotes(`${field(student, '특이사항') || ''}\n${changeMemo}`.trim(), metadata);
+    row[5] = '계약변경'; row[6] = sheetDay(newStart); row[7] = sheetDay(newEnd);
+    row[8] = String(difference); row[9] = paymentDate ? paymentDate.replaceAll('-', '').slice(2) : ''; row[10] = paid ? 'O' : 'X'; row[11] = paymentMethod || '카드';
+    return { row, retired: [entry], consumed: 0, total, remaining: total, reserved: 0, endDate: isoDay(newEnd), from: fromISO, amount: difference, metadata, future: true };
+}
+
 export function buildContractChangePlan({ entry, entries, frequency, schedule, holidays = [], holdings = [], makeups = [], now = new Date(), amount, paymentDate, paymentMethod, paid = true, id }) {
     const student = entry.student;
     const start = parseSheetDate(field(student, '시작날짜'));
     const end = parseSheetDate(field(student, '종료날짜'));
     const oldSchedule = field(student, '요일 및 시간');
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (start && end && today < start && oldSchedule) {
+        return buildFutureContractChangePlan({ entry, entries, frequency, schedule, holidays, now, amount, paymentDate, paymentMethod, paid, id });
+    }
     if (!start || !end || today < start || today > end || !oldSchedule) throw new Error('현재 수강 중인 등록만 계약변경할 수 있습니다.');
     const slots = parseScheduleString(schedule);
     if (![2, 3, 4].includes(frequency) || slots.length !== frequency || new Set(slots.map(s => s.day)).size !== frequency ||
@@ -99,7 +163,7 @@ export function buildContractChangePlan({ entry, entries, frequency, schedule, h
     const newEnd = calculateEndDateWithHolidays(from, remaining - reserved, schedule, holidays, excludedFuture);
     if (!newEnd) throw new Error('종료일을 계산하지 못했습니다.');
     const future = entries.filter(e => e !== entry && field(e.student, '요일 및 시간') && parseSheetDate(field(e.student, '시작날짜')) > today);
-    if (future.some(e => parseSheetDate(field(e.student, '시작날짜')) <= newEnd)) throw new Error('변경 종료일이 미리 등록한 다음 계약과 겹칩니다. 다음 등록 일정을 먼저 조정해주세요.');
+    if (future.some(e => parseSheetDate(field(e.student, '시작날짜')) <= newEnd)) throw new Error('변경 종료일이 미리 등록한 다음 계약과 겹칩니다. 위 "바꿀 등록"에서 다음 등록을 골라 그 등록부터 바꾸거나, 다음 등록 일정을 먼저 조정해주세요.');
     const previous = readContractChange(field(student, '특이사항'));
     const segments = [...(previous?.segments || []), { from: previous?.from || isoDay(start), until: fromISO, schedule: oldSchedule }];
     const metadata = { v: 1, id, from: fromISO, consumed, reserved, segments, reservations: relevantMakeups.map(m => ({ status: m.status, originalClass: m.originalClass, makeupClass: m.makeupClass })) };

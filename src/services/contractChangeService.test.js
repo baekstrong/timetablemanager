@@ -135,3 +135,30 @@ describe('계약변경 후 현재 수강권·내정보·시트 쓰기 선택', (
         expect(calculateMembershipStats(student).totalSessions).toBe(16);
     });
 });
+
+describe('시작 전(미리 등록) 계약변경 — 2026-12-03 이지연님 사례', () => {
+    const current = { sheetName: '등록생 목록(26년11월)', rowIndex: 5, row: ['9', '미리회원', '2', '화2목2', '', '신규', '261117', '261210', '39', '261114', 'O', '카드', 'X', '', '', '', '', ''] };
+    const next = { sheetName: '등록생 목록(26년12월)', rowIndex: 7, row: ['4', '미리회원', '2', '화2목2', '', '재등록', '261215', '270107', '31', '261203', 'O', '카드', 'X', '', '', '', '', ''] };
+    for (const e of [current, next]) e.student = Object.fromEntries(headers.map((h, i) => [h, e.row[i] || '']));
+    const today = new Date(2026, 11, 3, 15);
+    const base = { entries: [current, next], frequency: 3, schedule: '월4수4금4', now: today, id: 'contract-change-future-123', paymentDate: '2026-12-03', paymentMethod: '카드' };
+
+    it('수강 중 등록을 바꾸면 다음 등록과 겹쳐 막힌다', () => {
+        expect(() => buildContractChangePlan({ ...base, entry: current })).toThrow('다음 계약과 겹칩니다');
+    });
+    it('시작 전 등록은 새 시간표 첫 수업일부터 12회, 차액 8만원을 새 계약변경 행으로 만든다', () => {
+        const plan = buildContractChangePlan({ ...base, entry: next, holidays: [{ date: '2027-01-01' }] });
+        expect(plan).toMatchObject({ future: true, consumed: 0, total: 12, remaining: 12, from: '2026-12-16', amount: 8 });
+        expect(plan.retired).toEqual([next]);
+        expect(plan.row.slice(1, 12)).toEqual(['미리회원', '3', '월4수4금4', plan.row[4], '계약변경', '261216', plan.row[7], '8', '261203', 'O', '카드']);
+        expect(readContractChange(plan.row[4])).toMatchObject({ from: '2026-12-16', consumed: 0, segments: [] });
+        // 12/16(수)부터 월수금, 12/25·1/1 휴일 제외 12회
+        expect(plan.endDate).toBe('2027-01-15');
+    });
+    it('변경 종료일이 그 다음 미리 등록과 겹치면 막는다', () => {
+        const later = { ...next, sheetName: '등록생 목록(27년1월)', rowIndex: 3, row: [...next.row] };
+        later.row[6] = '270108'; later.row[7] = '270204';
+        later.student = Object.fromEntries(headers.map((h, i) => [h, later.row[i] || '']));
+        expect(() => buildContractChangePlan({ ...base, entries: [current, next, later], entry: next })).toThrow('그 다음 미리 등록과 겹칩니다');
+    });
+});
