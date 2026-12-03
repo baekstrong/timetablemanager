@@ -21,6 +21,7 @@ import { getMakeupRequestsByWeek, getAbsencesByDate } from '../../services/fireb
 import { getUnpaidStudentNames } from '../../utils/studentList';
 import { secondClassDayISO, cappedEndForFirstClassMove } from '../../utils/makeupEndDate';
 import { computeSlotOccupancy, getPendingNamesForSlot } from '../../utils/slotOccupancy';
+import { nextRegistrationSlotState } from '../../utils/nextRegistrationSlot';
 
 /**
  * 코치/학생 시간표 양쪽이 쓰는 파생 데이터와 헬퍼를 한 훅으로 집중.
@@ -336,6 +337,18 @@ export function useScheduleCore({
         if (cellISO) changedStudents.forEach(s => {
             if (parseScheduleString(scheduleOnDate(s, cellISO, getStudentField)).some(slot => slot.day === day && slot.period === periodObj.id)) studentNames.push(s['이름']);
         });
+        // 다음(미리) 등록의 시간표가 다르면: 시작 전엔 새 칸을 '미리 잡은 자리'(시작지연·자리 차지), 시작 후 날짜는 새 시간표로 바꿔 보인다.
+        const reservedNames = [];
+        if (cellISO) (students || []).forEach(s => {
+            const name = s['이름'];
+            const state = nextRegistrationSlotState({ currentSchedule: scheduleOnDate(s, cellISO, getStudentField), nextSchedule: s._nextSchedule,
+                nextStartDate: s._nextStartDate, day, period: periodObj.id, dateISO: cellISO });
+            if (!state || !name) return;
+            const at = studentNames.indexOf(name);
+            if (state === 'moved-out') { if (at !== -1) studentNames.splice(at, 1); return; }
+            if (at === -1) studentNames.push(name);
+            if (state === 'reserved') reservedNames.push(name);
+        });
 
         const subs = scheduleData.substitutes.filter(
             s => s.day === day && s.period === periodObj.id
@@ -422,9 +435,9 @@ export function useScheduleCore({
             newStudents = delayedStudentsRaw
                 .filter(s => getStudentField(s, '신규/재등록') === '신규')
                 .map(s => s['이름']);
-            delayedStartStudents = delayedStudentsRaw
+            delayedStartStudents = [...new Set([...delayedStudentsRaw
                 .filter(s => getStudentField(s, '신규/재등록') !== '신규')
-                .map(s => s['이름']);
+                .map(s => s['이름']), ...reservedNames])];
 
             absenceStudents = cellAbsences
                 .filter(a => a.date === slotDate && studentNames.includes(a.studentName))
@@ -468,7 +481,8 @@ export function useScheduleCore({
             availableSeats = Math.max(0, MAX_CAPACITY - currentCount);
             isFull = availableSeats === 0;
         } else {
-            currentCount = activeStudents.length + subs.length + makeupStudents.length;
+            // 시작지연(재등록·미리 잡은 자리)은 아직 오지 않지만 그 사람 자리이므로 찬 것으로 센다(2026-12-03 사용자 결정).
+            currentCount = activeStudents.length + subs.length + makeupStudents.length + delayedStartStudents.length;
             availableSeats = Math.max(0, MAX_CAPACITY - currentCount);
             isFull = availableSeats === 0;
         }
