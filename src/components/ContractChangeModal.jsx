@@ -113,7 +113,7 @@ export default function ContractChangeModal({ student, onClose, onSaved }) {
                     <p>{plan.future ? '시작일' : '새 시간표 적용'}: {plan.from}{plan.future ? '' : '부터'} · 종료일: <strong>{plan.endDate}</strong></p>
                     <p>추가 결제: <strong>{plan.amount}만원</strong></p>
                 </div>}
-                <p className="contract-change-help">{plan?.future ? '시작 전 등록은 원래 시작일 이후 새 시간표의 첫 수업일부터 전체 횟수를 다시 계산합니다. 기존 행은 결제 기록으로 남고, 추가 결제는 새 계약변경 행에 적힙니다.' : <>소진은 수업 일정과 종료 시각·공휴일·홀딩·보강 기준으로 자동 계산합니다. 이전 계약의 결제·시작일·종료일은 보존하고 시간표를 새 계약으로 옮깁니다. 사용한 홀딩도 이어집니다.</>}</p>
+                <p className="contract-change-help">{plan?.future ? '시작 전 등록은 이전 등록이 끝난 다음 주부터 새 시간표의 첫 수업일에 시작해 전체 횟수를 다시 계산합니다. 기존 행은 결제 기록으로 남고, 추가 결제는 새 계약변경 행에 적힙니다.' : <>소진은 수업 일정과 종료 시각·공휴일·홀딩·보강 기준으로 자동 계산합니다. 이전 계약의 결제·시작일·종료일은 보존하고 시간표를 새 계약으로 옮깁니다. 사용한 홀딩도 이어집니다.</>}</p>
             </fieldset>}
             {(error || validation) && <p className="resume-field-error" role="alert">{error || validation}</p>}
             {!info && error && <button type="button" onClick={() => { setError(''); setAttempt(a => a + 1); }}>최신 정보 다시 불러오기</button>}

@@ -48,7 +48,7 @@ const contractDifference = (student, frequency, months, amount) => {
 };
 
 // 아직 시작하지 않은 미리 등록의 계약변경 (2026-12-03 사용자 요청, 이지연님 사례).
-// 소진이 없으므로 원래 시작일 이후 새 시간표의 첫 수업일부터 전체 횟수를 다시 깐다.
+// 소진이 없으므로 새 시간표의 첫 수업일(아래 시작일 규칙)부터 전체 횟수를 다시 깐다.
 // 기존 행은 결제 기록으로 남기고(D만 비움) 추가 결제는 새 '계약변경' 행에 적는다 — 카드 결제 내역과 맞추기 위해.
 function buildFutureContractChangePlan({ entry, entries, frequency, schedule, holidays, now, amount, paymentDate, paymentMethod, paid, id }) {
     const student = entry.student;
@@ -60,7 +60,16 @@ function buildFutureContractChangePlan({ entry, entries, frequency, schedule, ho
     const holding = parseHoldingStatus(field(student, '홀딩 사용여부'));
     const total = frequency * 4 * holding.months;
     const days = parseScheduleString(schedule).map(s => dayNumber(s.day));
+    // 시작일: 이전 등록이 끝난 주의 다음 주 월요일부터 새 시간표의 첫 수업일 (2026-12-03 사용자 결정).
+    // 이전 등록 마지막 주에는 이미 주횟수만큼 수업했으므로 같은 주에 새 시간표 수업을 더 넣지 않는다.
+    // 예: 화목 12/10(목) 종료 → 월수금 12/14(월) 시작. 이전 등록이 없으면 원래 시작일 이후 첫 수업일.
+    const prevEnds = entries.filter(e => e !== entry && String(field(e.student, '요일 및 시간') || '').trim())
+        .map(e => parseSheetDate(field(e.student, '종료날짜'))).filter(d => d && d < start);
     let newStart = new Date(start);
+    if (prevEnds.length) {
+        const prevEnd = new Date(Math.max(...prevEnds));
+        newStart = new Date(prevEnd.getFullYear(), prevEnd.getMonth(), prevEnd.getDate() + (8 - (prevEnd.getDay() || 7)));
+    }
     for (let guard = 0; guard < 400 && (!days.includes(newStart.getDay()) || isHolidayDate(newStart, holidays)); guard++) newStart = nextDay(newStart);
     const newEnd = calculateEndDateWithHolidays(newStart, total, schedule, holidays, []);
     if (!newEnd) throw new Error('종료일을 계산하지 못했습니다.');
