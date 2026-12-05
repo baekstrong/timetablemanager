@@ -2721,6 +2721,9 @@ export const clearStudentScheduleAllSheets = async (studentName) => {
   // A:Z가 아니라 A:R로 충분하다(스키마가 A~R이고 쓰는 건 이름·요일및시간 2열뿐).
   const valueRanges = await batchReadSheetData(studentSheets.map(n => `${n}!A:R`));
   const updates = [];
+  // 특이사항 기록 형식 YY.M.D (한국 날짜)
+  const [ey, em, ed] = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()).split('-');
+  const endedOn = `${ey.slice(2)}.${Number(em)}.${Number(ed)}`;
 
   for (let si = 0; si < studentSheets.length; si++) {
     const sheetName = studentSheets[si];
@@ -2737,12 +2740,29 @@ export const clearStudentScheduleAllSheets = async (studentName) => {
     if (scheduleColIndex === -1) scheduleColIndex = headers.indexOf('요일및시간');
     if (scheduleColIndex === -1) continue;
 
+    const endColIndex = headers.indexOf('종료날짜');
+    const notesColIndex = headers.indexOf('특이사항');
+
     for (let rowIdx = 2; rowIdx < rows.length; rowIdx++) {
       const row = rows[rowIdx];
-      if (row[nameColIndex] === studentName && row[scheduleColIndex]) {
+      if (row[nameColIndex] !== studentName) continue;
+      if (row[scheduleColIndex]) {
         const col = getColumnLetter(scheduleColIndex);
         updates.push({ range: `${sheetName}!${col}${rowIdx + 1}`, values: [['']] });
+        continue;
       }
+      // 일시정지 행은 D가 이미 비어 있어 위의 지우기로는 아무것도 안 바뀐다 — 종료해도
+      // 목록에 '일시정지'로 계속 남았다(2026-12-05 차유미님 사례). H를 '0회'로, 정지·자율전용
+      // 태그를 지우고, 남은 횟수는 특이사항에 기록해 둔다(잔여 조정의 0회 소진과 같은 모양).
+      const endStr = endColIndex !== -1 ? String(row[endColIndex] || '') : '';
+      if (endColIndex === -1 || notesColIndex === -1) continue;
+      if (!/^\s*\d+\s*회\s*$/.test(endStr) || parseInt(endStr, 10) <= 0) continue;
+      const rest = replaceFreeOnlyTag(String(row[notesColIndex] || '').replace(PAUSE_TAG_RE, ''), null);
+      const note = `${endedOn} 수강 종료(정지 잔여 ${parseInt(endStr, 10)}회)`;
+      updates.push(
+        { range: `${sheetName}!${getColumnLetter(endColIndex)}${rowIdx + 1}`, values: [['0회']] },
+        { range: `${sheetName}!${getColumnLetter(notesColIndex)}${rowIdx + 1}`, values: [[`${rest}${rest ? ' ' : ''}${note}`]] },
+      );
     }
   }
 

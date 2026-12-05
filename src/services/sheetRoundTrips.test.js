@@ -105,6 +105,19 @@ describe('clearStudentScheduleAllSheets (수강 종료) — 왕복 횟수', () =
         upd.forEach(u => expect(u.values).toEqual([['']]));
     });
 
+    it('일시정지 행은 0회로 바꾸고 정지 태그를 지워 목록에서 빠지게 한다', async () => {
+        // 정지 행은 D가 이미 비어 있어 예전엔 종료해도 아무것도 안 바뀌었다(차유미님 사례)
+        await clearStudentScheduleAllSheets('정지회원');
+
+        expect(countOf('batchUpdate')).toBe(1);
+        const upd = calls.find(c => c.path === 'batchUpdate').body.data;
+        const byRange = Object.fromEntries(upd.map(u => [u.range, u.values[0][0]]));
+        expect(byRange['등록생 목록(26년8월)!H5']).toBe('0회');
+        const notes = byRange['등록생 목록(26년8월)!E5'];
+        expect(notes).not.toMatch(/\[정지:/);
+        expect(notes).toMatch(/^메모 \d{2}\.\d{1,2}\.\d{1,2} 수강 종료\(정지 잔여 5회\)$/);
+    });
+
     it('해당 학생이 없으면 아무것도 쓰지 않는다', async () => {
         await clearStudentScheduleAllSheets('없는사람');
         expect(countOf('batchUpdate')).toBe(0);
