@@ -28,10 +28,10 @@ import {
     getStudentField,
     calculateEndDateWithHolidays
 } from '../services/googleSheetsService';
-import { sendApprovalNotifications, sendWaitlistAvailableSMS, cancelScheduledSMS, sendWaitlistCancelledSMS, sendStudentRegistrationSMS, sendStudentApprovalSMS, scheduleEntranceReminderSMS } from '../services/smsService';
+import { sendApprovalNotifications, sendWaitlistAvailableSMS, cancelScheduledSMS, sendWaitlistCancelledSMS, sendStudentRegistrationSMS, sendStudentApprovalSMS, scheduleEntranceReminderSMS, getSmsGroupStatuses } from '../services/smsService';
 import { createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from '../services/calendarService';
 import SmsStatusChips from './SmsStatusChips';
-import { smsIssueCount, isReminderResendable } from '../utils/smsStatus';
+import { smsIssueCount, isReminderResendable, isReminderDueForCheck, reminderGroupIdOf, reminderEntryFromGroup } from '../utils/smsStatus';
 import { useGoogleSheets } from '../contexts/GoogleSheetsContext';
 import { formatEntranceDate, convertToYYMMDD, calculateStartEndDates } from '../utils/dateUtils';
 import { slotsOf } from '../utils/scheduleUtils';
@@ -170,6 +170,27 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
         }
     };
 
+    // 예약 시각이 지난 입학반 리마인더의 실제 발송 결과를 Solapi에서 확인해 상황판을 갱신한다.
+    // 화면을 막지 않으며, 실패하면 다음에 목록을 열 때 다시 확인한다.
+    const syncReminderResults = async (list) => {
+        const due = (list || []).filter(r => isReminderDueForCheck(r));
+        if (due.length === 0) return;
+        try {
+            const groups = await getSmsGroupStatuses(due.map(reminderGroupIdOf));
+            const updates = due
+                .map(r => ({ reg: r, entry: reminderEntryFromGroup(r.smsLog.reminder, groups[reminderGroupIdOf(r)]) }))
+                .filter(u => u.entry);
+            if (updates.length === 0) return;
+            await Promise.all(updates.map(u => updateNewStudentRegistration(u.reg.id, { 'smsLog.reminder': u.entry })));
+            const byId = new Map(updates.map(u => [u.reg.id, u.entry]));
+            setRegistrations(current => current.map(r => byId.has(r.id)
+                ? { ...r, smsLog: { ...(r.smsLog || {}), reminder: byId.get(r.id) } }
+                : r));
+        } catch (err) {
+            console.warn('입학반 리마인더 발송 결과 확인 실패:', err.message);
+        }
+    };
+
     const loadRegistrations = async () => {
         setLoading(true);
         if (regFilter === 'consultation') {
@@ -206,6 +227,7 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
             } else {
                 setRegistrations(data);
             }
+            syncReminderResults(data);
         } catch (err) {
             console.error('등록 목록 조회 실패:', err);
         }

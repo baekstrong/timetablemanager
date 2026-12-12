@@ -258,6 +258,42 @@ exports.handler = async (event, context) => {
       };
     }
 
+    // POST /sms/group-status - 예약 문자 그룹의 실제 발송 결과 (코치 전용, 읽기만)
+    if (event.httpMethod === 'POST' && path === 'group-status') {
+      let body;
+      try { body = JSON.parse(event.body || '{}'); }
+      catch { return json(400, headers, { success: false, error: '잘못된 요청입니다.' }); }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, headers, { success: false, error: '잘못된 요청입니다.' });
+      const denied = await requireCoach(event, body);
+      if (denied) return json(denied, headers, { success: false, error: denied === 401 ? '로그인이 필요합니다.' : '코치 권한이 필요합니다.' });
+      const ids = Array.isArray(body.groupIds)
+        ? [...new Set(body.groupIds.filter(id => typeof id === 'string' && /^G4V[0-9A-Z]{10,40}$/.test(id)))].slice(0, 50)
+        : [];
+      if (ids.length === 0) return json(400, headers, { success: false, error: 'groupIds가 필요합니다.' });
+      const groups = {};
+      await Promise.all(ids.map(async (id) => {
+        try {
+          const res = await fetch(`${SOLAPI_API_URL}/messages/v4/groups/${id}`, { headers: generateAuthHeaders() });
+          if (!res.ok) { groups[id] = { error: res.status }; return; }
+          const g = await res.json();
+          groups[id] = {
+            status: g.status,
+            count: g.count ? {
+              sentSuccess: g.count.sentSuccess, sentFailed: g.count.sentFailed,
+              sentPending: g.count.sentPending, registeredFailed: g.count.registeredFailed,
+            } : null,
+            scheduledDate: g.scheduledDate || null,
+            dateSent: g.dateSent || null,
+            dateCompleted: g.dateCompleted || null,
+            dateUpdated: g.dateUpdated || null,
+          };
+        } catch {
+          groups[id] = { error: 'fetch' };
+        }
+      }));
+      return json(200, headers, { success: true, groups });
+    }
+
     // POST /sms/cancel-scheduled - 예약 SMS 취소
     if (event.httpMethod === 'POST' && path === 'cancel-scheduled') {
       let body;

@@ -741,6 +741,8 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 | 수동 발송 | 코치가 선택한 수강생 | 수강생 관리 → 문자 보내기 (수신자별 성공/실패 상태창) |
 | 보강 대기 자리 발생 | 대기 1순위 수강생 | **푸시 우선, 실패 시 SMS 폴백** (1시간 데드라인이라 못 받으면 안 됨). 폴백은 `/makeup-seat`로 서버가 대기 문서에서 문구를 만든다 |
 
+- **입학반 리마인더 실제 발송 결과 (2026-12-12 사용자 요청)**: 예약 리마인더는 `smsLog.reminder.status='scheduled'`로 남아 상황판이 `예약완료`에서 멈췄다. 이제 신규 화면 목록을 불러올 때 예약 시각이 1분 이상 지난 예약 건만(`isReminderDueForCheck`) 코치 전용 `POST /sms/group-status`(Solapi 그룹 조회, 읽기만, 최대 50개)로 확인해 `sent`(완료 시각)/`failed`로 바꿔 저장한다(`reminderEntryFromGroup`, 화면을 막지 않음, 진행 중이면 그대로). groupId는 `smsLog.reminder.groupId` 또는 예전 `reminderGroupId`. 운영 sms `6b1c9ae4…` 배포(무증표 401·코치 200 실측). 회귀: `smsReminderResult.test.js`.
+
 ## 웹 푸시 알림 (FCM)
 
 문자비 없이 보내는 알림. **아이폰은 홈 화면에 추가한(설치된) 경우에만 수신**되며, 안드로이드/크롬은 그냥 된다.

@@ -128,6 +128,26 @@ export const cancelScheduledSMS = async (groupId) => {
 };
 
 /**
+ * 예약 문자 그룹들의 실제 발송 결과 조회 (코치 전용)
+ * @returns {Promise<Object<string, object>>} groupId → Solapi 그룹 요약
+ */
+export const getSmsGroupStatuses = async (groupIds) => {
+  const ids = [...new Set((groupIds || []).filter(Boolean))].slice(0, 50);
+  if (ids.length === 0) return {};
+  const baseUrl = getSmsBaseUrl();
+  if (!auth?.currentUser) throw new Error('로그인이 필요합니다.');
+  const idToken = await auth.currentUser.getIdToken();
+  const response = await fetch(`${baseUrl}/group-status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+    body: JSON.stringify({ groupIds: ids })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.success) throw new Error(data.error || `발송 결과 조회 실패 (${response.status})`);
+  return data.groups || {};
+};
+
+/**
  * SMS 일괄 발송 (내부 API 호출)
  */
 const sendBatchSMS = async (messages) => {

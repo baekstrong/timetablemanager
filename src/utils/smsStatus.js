@@ -82,3 +82,59 @@ export function smsIssueCount(reg) {
   }
   return issues;
 }
+
+// ─── 입학반 리마인더 실제 발송 결과 확인 (2026-12-12) ───
+// 예약해 둔 리마인더는 예약 시각이 지나도 smsLog가 'scheduled'로 남는다.
+// 신규 화면을 열 때 예약 시각이 지난 건만 Solapi 그룹 상태로 확인해 'sent'/'failed'로 바꾼다.
+
+export function reminderGroupIdOf(reg) {
+  return reg?.smsLog?.reminder?.groupId || reg?.reminderGroupId || null;
+}
+
+// 'YYYY-MM-DDTHH:mm:ss+09:00' 또는 오프셋 없는 'YYYY-MM-DD HH:mm:ss'(한국 시각) → ms
+export function scheduledAtMs(scheduledAt) {
+  if (!scheduledAt || typeof scheduledAt !== 'string') return null;
+  const m = scheduledAt.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return null;
+  const hasOffset = /(Z|[+-]\d{2}:?\d{2})$/.test(scheduledAt.trim());
+  const ms = hasOffset
+    ? Date.parse(scheduledAt.trim().replace(' ', 'T'))
+    : Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || '00'}+09:00`);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+// 예약 시각이 지나(+1분 여유) 실제 결과를 확인해야 하는 리마인더인지
+export function isReminderDueForCheck(reg, now = Date.now()) {
+  const entry = reg?.smsLog?.reminder;
+  if (!entry || entry.status !== 'scheduled') return false;
+  if (!reminderGroupIdOf(reg)) return false;
+  const due = scheduledAtMs(entry.scheduledAt);
+  if (due == null) return false;
+  return due + 60 * 1000 <= now;
+}
+
+// Solapi 그룹 정보 → 새 smsLog.reminder 항목. 아직 결과가 안 나왔으면 null(그대로 둠).
+export function reminderEntryFromGroup(entry, group) {
+  if (!group || typeof group !== 'object') return null;
+  const base = { ...(entry || {}) };
+  const count = group.count || {};
+  const atOf = (...vals) => {
+    for (const v of vals) {
+      const t = Date.parse(v || '');
+      if (Number.isFinite(t)) return t;
+    }
+    return Date.now();
+  };
+  if (group.status === 'DELETED' || group.status === 'CANCELED' || group.status === 'CANCELLED') {
+    return { ...base, status: 'failed', at: atOf(group.dateUpdated), reason: 'cancelled' };
+  }
+  if (group.status === 'COMPLETE' || group.status === 'FAILED') {
+    if ((count.sentSuccess || 0) > 0) {
+      return { ...base, status: 'sent', at: atOf(group.dateCompleted, group.dateSent) };
+    }
+    if ((count.sentFailed || 0) > 0 || (count.registeredFailed || 0) > 0 || group.status === 'FAILED') {
+      return { ...base, status: 'failed', at: atOf(group.dateCompleted, group.dateSent) };
+    }
+  }
+  return null;
+}
