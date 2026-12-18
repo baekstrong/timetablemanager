@@ -393,6 +393,10 @@ export function useScheduleCore({
                 }
             }
 
+            // 그 칸으로 보강 오는 사람은 정규·시작지연으로 다시 넣지 않는다 — 보강으로만 보이고 자리도 한 번만 센다
+            // (2026-12-18 서동현: 마지막 수업을 미리 등록 시간표의 금5로 옮겨 보강+시작지연 이중 표시·2자리 계산).
+            const makeupHere = new Set([...makeupStudents, ...makeupHeldStudents, ...makeupAbsentOnMakeupSlot]);
+
             // 보강 원래 자리: 다른 시간으로 이동한 학생 (보강이동 표시)
             makeupMovedStudents = cellMakeups
                 .filter(m =>
@@ -435,9 +439,14 @@ export function useScheduleCore({
             newStudents = delayedStudentsRaw
                 .filter(s => getStudentField(s, '신규/재등록') === '신규')
                 .map(s => s['이름']);
-            delayedStartStudents = [...new Set([...delayedStudentsRaw
+            const delayedAll = [...new Set([...delayedStudentsRaw
                 .filter(s => getStudentField(s, '신규/재등록') !== '신규')
                 .map(s => s['이름']), ...reservedNames])];
+            delayedAll.filter(name => makeupHere.has(name)).forEach(name => {
+                const at = studentNames.indexOf(name);
+                if (at !== -1) studentNames.splice(at, 1);
+            });
+            delayedStartStudents = delayedAll.filter(name => !makeupHere.has(name));
 
             absenceStudents = cellAbsences
                 .filter(a => a.date === slotDate && studentNames.includes(a.studentName))

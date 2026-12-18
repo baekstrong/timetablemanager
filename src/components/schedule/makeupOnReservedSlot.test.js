@@ -1,0 +1,61 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+
+// 2026-12-18 서동현 사례: 현재 등록(월6수6, ~12/16)의 마지막 수업을 미리 등록(월6수6금5, 12/21~)의
+// 금5로 보강 옮김 → 그 칸에 '보강'과 '시작지연'이 함께 잡혀 첫 화면엔 시작지연만 보이고 2자리로 셌다.
+vi.mock('react', async original => ({
+    ...await original(),
+    useMemo: compute => compute(),
+    useCallback: callback => callback,
+}));
+const weekly = vi.hoisted(() => ({ value: null }));
+vi.mock('../../hooks/useWeeklyData', () => ({ useWeeklyData: () => weekly.value }));
+vi.mock('../../services/firebaseService', () => ({ getMakeupRequestsByWeek: vi.fn(), getAbsencesByDate: vi.fn() }));
+import { useScheduleCore } from './useScheduleCore';
+
+const FRI = { date: '2026-12-18', day: '금', period: 5, periodName: '5교시' };
+const makeup = name => ({
+    studentName: name, status: 'active',
+    originalClass: { date: '2026-12-16', day: '수', period: 6, periodName: '6교시' },
+    makeupClass: { ...FRI },
+});
+const regular = name => ({ 이름: name, 주횟수: '2', '요일 및 시간': '화5금5', 시작날짜: '261201', 종료날짜: '261231', '홀딩 사용여부': 'X', '신규/재등록': '재등록' });
+const reserver = name => ({
+    이름: name, 주횟수: '2', '요일 및 시간': '월6수6', 시작날짜: '261109', 종료날짜: '261216', '홀딩 사용여부': 'X', '신규/재등록': '재등록',
+    _nextStartDate: '261221', _nextSchedule: '월6수6금5',
+});
+
+function setWeek(makeups) {
+    weekly.value = {
+        weekMakeupRequests: makeups, weekHoldings: [], weekAbsences: [], weekHolidays: [],
+        currentWeekStart: '2026-12-14', weeklyDataLoaded: true,
+    };
+}
+
+function useFriday5() {
+    return useScheduleCore({
+        user: { username: '코치', role: 'coach' }, mode: 'coach',
+        students: [regular('정규A'), regular('정규B'), reserver('서동현')],
+        studentData: null, refresh: vi.fn(),
+    }).getCellData('금', { id: 5 });
+}
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-18T12:00:00'));
+});
+
+it('미리 잡은 칸으로 보강 오면 보강으로만 보이고 한 자리만 센다', () => {
+    setWeek([makeup('서동현')]);
+    const c = useFriday5();
+    expect(c.makeupStudents).toEqual(['서동현']);
+    expect(c.delayedStartStudents).not.toContain('서동현');
+    expect(c.currentCount).toBe(3);
+});
+
+it('보강이 없으면 예전처럼 시작지연으로 자리를 차지한다', () => {
+    setWeek([]);
+    const c = useFriday5();
+    expect(c.delayedStartStudents).toEqual(['서동현']);
+    expect(c.makeupStudents).toEqual([]);
+    expect(c.currentCount).toBe(3);
+});
