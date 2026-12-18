@@ -46,7 +46,8 @@ export function buildCoachTaskGroups({ lastDayStudents = [], delayedStudents = [
     const describe = (student, period) => `${student.name}(${student.schedule}${student.payment ? `, ${student.payment}` : ''})${period && period !== 999 ? ` · ${period}교시` : ''}`;
     const itemFor = (student, delayed) => {
         const period = delayed ? periodFor(student.name) : student.todayPeriod;
-        const unpaid = unpaidByName.get(student.name);
+        // 직전 등록으로 뜬 마지막 수업이면 미결제는 다음(미리) 등록 것이라 붙이지 않는다(2026-12-18 서동현).
+        const unpaid = student.fromPrev ? null : unpaidByName.get(student.name);
         return {
             id: `${delayed ? 'late' : 'end'}-${student.name}`,
             title: describe(student, period), period, type: 'renewal', name: student.name,

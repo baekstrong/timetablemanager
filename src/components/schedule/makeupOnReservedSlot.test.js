@@ -92,7 +92,7 @@ it('직전 마지막 수업이 지난 주면 다음 등록의 마지막 수업�
 
 it('공백 기간에도 직전 등록의 마지막 수업 날이면 오늘 마지막 수업 할 일에 뜬다', () => {
     setWeek([makeup('서동현')]);
-    expect(useGapCore().lastDayStudents).toEqual([{ name: '서동현', schedule: '월6수6', payment: '', todayPeriod: 5 }]);
+    expect(useGapCore().lastDayStudents).toEqual([{ name: '서동현', schedule: '월6수6', payment: '', todayPeriod: 5, fromPrev: true }]);
 });
 
 it('직전 등록의 마지막 수업 날이 아니면 뜨지 않는다', () => {

@@ -49,6 +49,12 @@ describe('코치 첫 화면 종료 안내', () => {
         const item = buildCoachTaskGroups({ lastDayStudents: [last], unpaidRows: [row] })[0].items[0];
         expect(item).toMatchObject({ type: 'renewal', actionLabel: '재등록', unpaid: true, paymentAction: { type: 'payment', student: row } });
     });
+    it('직전(결제된) 등록의 마지막 수업이면 미리 등록 행의 미결제·결제 확인을 붙이지 않는다', () => {
+        const item = buildCoachTaskGroups({ lastDayStudents: [{ ...last, fromPrev: true }], unpaidRows: [unpaid(last.name)] })[0].items[0];
+        expect(item.unpaid).toBeUndefined();
+        expect(item.paymentAction).toBeUndefined();
+        expect(item.actionLabel).toBe('재등록');
+    });
     it('종료 미결제는 재등록과 선택 등록의 결제 확인을 모두 제공한다', () => {
         const row = unpaid(expired.name);
         const item = buildCoachTaskGroups({ delayedStudents: [expired], unpaidRows: [row], periodFor: () => 2 })[1].items[0];
