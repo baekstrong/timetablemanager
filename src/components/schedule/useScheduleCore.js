@@ -211,20 +211,26 @@ export function useScheduleCore({
         const todayDay = todayDayNames[today.getDay()];
         const todayStr = formatDateISO(today);
 
-        return students.filter(student => {
-            const endDateStr = student['종료날짜'];
+        const endsToday = (student, endDateStr, schedule) => {
             if (!endDateStr) return false;
             const endDate = parseSheetDate(endDateStr);
             if (!endDate) return false;
             endDate.setHours(0, 0, 0, 0);
-            const effectiveEnd = getEffectiveEndDate(student, endDate);
+            const effectiveEnd = getEffectiveEndDate({ ...student, '요일 및 시간': schedule }, endDate);
             effectiveEnd.setHours(0, 0, 0, 0);
             return effectiveEnd.getTime() === today.getTime();
-        }).map(s => {
+        };
+        // 재등록 공백 기간(직전 등록 종료~미리 등록 시작 전)엔 다음 등록 행이 대표라 직전 등록도 본다(2026-12-18 서동현).
+        return students.map(student => {
+            if (endsToday(student, student['종료날짜'], student['요일 및 시간'])) return { student, schedule: student['요일 및 시간'] || '' };
+            const prevSchedule = student._prevSchedule || student['요일 및 시간'] || '';
+            if (student._prevEndDate && endsToday(student, student._prevEndDate, prevSchedule)) return { student, schedule: prevSchedule, prev: true };
+            return null;
+        }).filter(Boolean).map(({ student: s, schedule, prev }) => {
             const name = s['이름'];
             if (!name) return null;
-            const schedule = s['요일 및 시간'] || '';
-            const payment = s['결제금액'] || s['결제\n금액'] || '';
+            // 직전 등록이면 대표 행(다음 등록)의 결제금액은 그 등록 것이 아니므로 비운다.
+            const payment = prev ? '' : (s['결제금액'] || s['결제\n금액'] || '');
 
             const makeupToday = weekMakeupRequests && weekMakeupRequests.find(m =>
                 m.studentName === name &&
