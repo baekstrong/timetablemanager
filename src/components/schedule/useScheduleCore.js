@@ -250,15 +250,13 @@ export function useScheduleCore({
         const map = new Map();
         if (user?.role !== 'coach' || !students || students.length === 0) return map;
         const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
-        students.forEach(student => {
+        const lastClassOf = (student, endDateStr, schedule) => {
             const name = student['이름'];
-            if (!name) return;
-            const endDateStr = student['종료날짜'];
-            if (!endDateStr) return;
+            if (!name || !endDateStr) return null;
             const endDate = parseSheetDate(endDateStr);
-            if (!endDate) return;
+            if (!endDate) return null;
             endDate.setHours(0, 0, 0, 0);
-            const effectiveEnd = getEffectiveEndDate(student, endDate);
+            const effectiveEnd = getEffectiveEndDate({ ...student, '요일 및 시간': schedule }, endDate);
             effectiveEnd.setHours(0, 0, 0, 0);
             const dateISO = formatDateISO(effectiveEnd);
 
@@ -271,18 +269,31 @@ export function useScheduleCore({
             if (makeup) {
                 period = makeup.makeupClass.period;
             } else {
-                const parsed = parseScheduleString(student['요일 및 시간'] || '');
-                const cls = parsed.find(p => p.day === dayNames[effectiveEnd.getDay()]);
+                const cls = parseScheduleString(schedule || '').find(p => p.day === dayNames[effectiveEnd.getDay()]);
                 period = cls ? cls.period : null;
             }
-            if (period == null) return;
-
-            // 같은 이름 여러 등록 → 가장 늦은 마지막 수업만 유지
-            const prev = map.get(name);
-            if (!prev || dateISO > prev.dateISO) map.set(name, { dateISO, period });
+            return period == null ? null : { dateISO, period };
+        };
+        students.forEach(student => {
+            const name = student['이름'];
+            if (!name) return;
+            // 직전 등록이 끝나고 다음 등록 시작 전(공백 기간)엔 다음 등록 행이 대표로 잡히므로,
+            // 직전 등록의 마지막 수업(보강 반영)도 후보로 본다(2026-12-18 서동현: 12/16 종료 → 12/18 보강이 마지막인데 1/20로 계산됨).
+            const candidates = [
+                lastClassOf(student, student['종료날짜'], student['요일 및 시간']),
+                student._prevEndDate ? lastClassOf(student, student._prevEndDate, student._prevSchedule || student['요일 및 시간']) : null,
+            ].filter(Boolean);
+            candidates.forEach(lc => {
+                // 이름당 하나 — 보는 주(월요일) 이후 가장 가까운 마지막 수업, 없으면 가장 늦은 것
+                const prev = map.get(name);
+                const upcoming = d => d.dateISO >= currentWeekStart;
+                if (!prev
+                    || (upcoming(lc) && (!upcoming(prev) || lc.dateISO < prev.dateISO))
+                    || (!upcoming(lc) && !upcoming(prev) && lc.dateISO > prev.dateISO)) map.set(name, lc);
+            });
         });
         return map;
-    }, [user, students, weekMakeupRequests, getEffectiveEndDate]);
+    }, [user, students, weekMakeupRequests, getEffectiveEndDate, currentWeekStart]);
 
     const delayedReregistrationStudents = useMemo(() => {
         if (user?.role !== 'coach' || !students || students.length === 0) return [];

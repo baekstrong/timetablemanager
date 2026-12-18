@@ -59,3 +59,33 @@ it('보강이 없으면 예전처럼 시작지연으로 자리를 차지한다',
     expect(c.makeupStudents).toEqual([]);
     expect(c.currentCount).toBe(3);
 });
+
+// 실제 12/18 모양: 직전 등록(월6수6 ~12/16)이 끝나 다음 등록 행(월6수6금5 12/21~)이 대표, 직전 정보는 _prev*.
+const gapRow = name => ({
+    이름: name, 주횟수: '3', '요일 및 시간': '월6수6금5', 시작날짜: '261221', 종료날짜: '270120', '홀딩 사용여부': 'X', '신규/재등록': '재등록',
+    결제유무: 'X', _prevEndDate: '261216', _prevSchedule: '월6수6',
+});
+
+function useGapCore() {
+    return useScheduleCore({
+        user: { username: '코치', role: 'coach' }, mode: 'coach',
+        students: [regular('정규A'), regular('정규B'), gapRow('서동현')],
+        studentData: null, refresh: vi.fn(),
+    });
+}
+
+it('공백 기간에도 직전 등록의 마지막 수업(보강)에 마지막 표시가 남는다', () => {
+    setWeek([makeup('서동현')]);
+    const c = useGapCore();
+    expect(c.lastClassByName.get('서동현')).toEqual({ dateISO: '2026-12-18', period: 5 });
+    const cellData = c.getCellData('금', { id: 5 });
+    expect(cellData.makeupStudents).toEqual(['서동현']);
+    expect(cellData.delayedStartStudents).not.toContain('서동현');
+    expect(cellData.currentCount).toBe(3);
+});
+
+it('직전 마지막 수업이 지난 주면 다음 등록의 마지막 수업을 쓴다', () => {
+    setWeek([]);
+    weekly.value.currentWeekStart = '2027-01-18';
+    expect(useGapCore().lastClassByName.get('서동현')?.dateISO).toBe('2027-01-20');
+});
