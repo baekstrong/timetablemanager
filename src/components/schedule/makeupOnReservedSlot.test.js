@@ -63,7 +63,7 @@ it('보강이 없으면 예전처럼 시작지연으로 자리를 차지한다',
 // 실제 12/18 모양: 직전 등록(월6수6 ~12/16)이 끝나 다음 등록 행(월6수6금5 12/21~)이 대표, 직전 정보는 _prev*.
 const gapRow = name => ({
     이름: name, 주횟수: '3', '요일 및 시간': '월6수6금5', 시작날짜: '261221', 종료날짜: '270120', '홀딩 사용여부': 'X', '신규/재등록': '재등록',
-    결제유무: 'X', _prevEndDate: '261216', _prevSchedule: '월6수6',
+    결제금액: '38', 결제유무: 'X', _prevEndDate: '261216', _prevSchedule: '월6수6', _prevPayment: '29',
 });
 
 function useGapCore() {
@@ -92,7 +92,7 @@ it('직전 마지막 수업이 지난 주면 다음 등록의 마지막 수업�
 
 it('공백 기간에도 직전 등록의 마지막 수업 날이면 오늘 마지막 수업 할 일에 뜬다', () => {
     setWeek([makeup('서동현')]);
-    expect(useGapCore().lastDayStudents).toEqual([{ name: '서동현', schedule: '월6수6', payment: '', todayPeriod: 5, fromPrev: true }]);
+    expect(useGapCore().lastDayStudents).toEqual([{ name: '서동현', schedule: '월6수6', payment: '29', todayPeriod: 5, fromPrev: true }]);
 });
 
 it('직전 등록의 마지막 수업 날이 아니면 뜨지 않는다', () => {

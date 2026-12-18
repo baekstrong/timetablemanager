@@ -229,8 +229,8 @@ export function useScheduleCore({
         }).filter(Boolean).map(({ student: s, schedule, prev }) => {
             const name = s['이름'];
             if (!name) return null;
-            // 직전 등록이면 대표 행(다음 등록)의 결제금액은 그 등록 것이 아니므로 비운다.
-            const payment = prev ? '' : (s['결제금액'] || s['결제\n금액'] || '');
+            // 직전 등록이면 대표 행(다음 등록)이 아니라 직전 등록의 결제금액을 보인다.
+            const payment = prev ? (s._prevPayment || '') : (s['결제금액'] || s['결제\n금액'] || '');
 
             const makeupToday = weekMakeupRequests && weekMakeupRequests.find(m =>
                 m.studentName === name &&

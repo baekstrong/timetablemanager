@@ -1407,6 +1407,8 @@ export const getAllStudentsFromAllSheets = async () => {
       const prev = registrations[activeIdx - 1];
       active._prevEndDate = getStudentField(prev, '종료날짜');
       active._prevSchedule = getStudentField(prev, '요일 및 시간');
+      // 재등록 공백 기간의 '오늘 마지막 수업' 줄에 직전 등록 금액을 보이기 위해(2026-12-18 서동현)
+      active._prevPayment = prev['결제금액'] || prev['결제\n금액'] || '';
     }
 
     // 다음(미리) 등록이 있으면 메타데이터를 보존한다.
