@@ -539,6 +539,13 @@
     font-size: 0.7rem;
 }
 
+.reg-startcal-hint {
+    margin-top: 0.35rem;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    line-height: 1.35;
+}
+
 .reg-startcal-warn {
     margin-top: 0.35rem;
     font-size: 0.78rem;

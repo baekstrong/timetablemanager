@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
     getAllSheetNames,
     getCurrentSheetName,
@@ -17,6 +17,7 @@ import { setStudentPassword } from '../services/authService';
 import { sendApprovalNotifications } from '../services/smsService';
 import { formatEntranceDate } from '../utils/dateUtils';
 import { defaultRegistrationSheet } from '../utils/registrationTargetSheet';
+import { nextClassDayAfter } from '../utils/registrationStartDate';
 import { db } from '../config/firebase';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { CONTRACT_VERSION } from '../data/contractTerms';
@@ -61,22 +62,7 @@ const convertYYMMDDtoDate = (yymmdd) => {
     return new Date(year, month, day);
 };
 
-// 다음 수업일 계산 (fromDate 다음 날부터 최대 14일 탐색)
 const DAY_MAP = { '월': 1, '화': 2, '수': 3, '목': 4, '금': 5 };
-
-const getNextClassDay = (fromDate, scheduleStr) => {
-    const schedule = parseScheduleString(scheduleStr);
-    const classDays = schedule.map(s => DAY_MAP[s.day]).filter(d => d !== undefined);
-    if (classDays.length === 0) return null;
-
-    const date = new Date(fromDate);
-    date.setDate(date.getDate() + 1);
-    for (let i = 0; i < 14; i++) {
-        if (classDays.includes(date.getDay())) return new Date(date);
-        date.setDate(date.getDate() + 1);
-    }
-    return null;
-};
 
 // 시작날짜 선택용 미니 달력 (일~토, 공휴일·직접지정 휴일 빨간 표시 + 클릭 선택 + 휴일 경고)
 // 주말은 표시만 (일=빨강/토=파랑, 선택 불가 — 수업은 월~금)
@@ -173,6 +159,11 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
     const [holidays, setHolidays] = useState([]);
     const [submitting, setSubmitting] = useState(false);
     const [searchLoading, setSearchLoading] = useState(false);
+
+    // 재등록: 직전 등록 종료일(YYYY-MM-DD). 시간표를 바꾸면 이 날 다음 수업일로 시작날짜를 다시 맞춘다.
+    const [renewPrevEnd, setRenewPrevEnd] = useState('');
+    const holidaysRef = useRef([]);
+    holidaysRef.current = holidays;
 
     const [absenceDates, setAbsenceDates] = useState([]);
     const [absenceDateInput, setAbsenceDateInput] = useState('');
@@ -279,16 +270,21 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
         setTargetSheet(defaultRegistrationSheet({ type: registrationType, startDate: form.시작날짜, availableSheets }));
     }, [registrationType, form.시작날짜, availableSheets, sheetTouched]);
 
-    // 신규 모드: 요일 및 시간 변경 시 시작날짜 자동 세팅
+    // 요일 및 시간 변경 시 시작날짜 자동 세팅 (2026-12-21)
+    // 신규 = 오늘 다음 수업일, 재등록 = 직전 등록 종료일 다음 수업일. 공휴일·코치 휴일은 건너뛴다.
+    // 예: 직전 12/18(금) 종료, 화4목4 → 12/22, 월4수4금4로 바꾸면 → 12/21.
+    // 휴일 목록이 늦게 와도 코치가 고른 날짜를 덮지 않도록 시간표·모드 변경에만 반응한다.
     useEffect(() => {
-        if (registrationType !== 'new') return;
         if (!form['요일 및 시간']) return;
-
-        const nextDay = getNextClassDay(new Date(), form['요일 및 시간']);
+        let from;
+        if (registrationType === 'new') from = new Date();
+        else if (renewPrevEnd) from = new Date(renewPrevEnd + 'T00:00:00');
+        else return;
+        const nextDay = nextClassDayAfter(from, form['요일 및 시간'], (d) => !!getHolidayName(d, holidaysRef.current));
         if (nextDay) {
             setForm(prev => ({ ...prev, 시작날짜: formatDateInput(nextDay) }));
         }
-    }, [form['요일 및 시간'], registrationType]);
+    }, [form['요일 및 시간'], registrationType, renewPrevEnd]);
 
     // 예정 출석일 달력 데이터
     const calendarData = useMemo(() => {
@@ -381,14 +377,13 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                 const scheduleStr = result.student['요일 및 시간'] || getStudentField(result.student, '요일 및 시간') || '';
                 const endDateStr = getStudentField(result.student, '종료날짜') || '';
 
-                // 시작날짜 자동 계산: 기존 종료일 다음 수업일
+                // 시작날짜 자동 계산: 기존 종료일 다음 수업일 (시간표를 바꾸면 위 effect가 다시 맞춘다)
                 let autoStartDate = '';
-                if (endDateStr && scheduleStr) {
-                    const prevEndDate = convertYYMMDDtoDate(endDateStr);
-                    if (prevEndDate) {
-                        const nextDay = getNextClassDay(prevEndDate, scheduleStr);
-                        if (nextDay) autoStartDate = formatDateInput(nextDay);
-                    }
+                const prevEndDate = endDateStr ? convertYYMMDDtoDate(endDateStr) : null;
+                setRenewPrevEnd(prevEndDate ? formatDateInput(prevEndDate) : '');
+                if (prevEndDate && scheduleStr) {
+                    const nextDay = nextClassDayAfter(prevEndDate, scheduleStr, (d) => !!getHolidayName(d, holidays));
+                    if (nextDay) autoStartDate = formatDateInput(nextDay);
                 }
 
                 setForm(prev => ({
@@ -405,6 +400,7 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                 }));
                 alert(`${result.foundSheetName}에서 정보를 불러왔습니다.`);
             } else {
+                setRenewPrevEnd('');
                 alert('수강생을 찾을 수 없습니다.');
             }
         } catch (err) {
@@ -918,6 +914,11 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                             onChange={(v) => handleChange('시작날짜', v)}
                             holidays={holidays}
                         />
+                        {registrationType === 'renew' && renewPrevEnd && (
+                            <div className="reg-startcal-hint">
+                                직전 종료 {Number(renewPrevEnd.slice(5, 7))}/{Number(renewPrevEnd.slice(8, 10))} 다음 수업일 · 시간표를 바꾸면 자동으로 바뀝니다
+                            </div>
+                        )}
                     </div>
                     <div className="reg-field-group">
                         <label>종료날짜 (자동계산)</label>
