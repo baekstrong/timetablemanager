@@ -180,6 +180,38 @@ describe('학생 본인(홍길동) — 앱이 쓰는 접근 허용, 코치권한
 });
 
 // ─────────────────────────────────────────────────────────────
+describe('훈련 기록(records) — 쓰기는 본인 또는 코치만', () => {
+  const other = () => testEnv.authenticatedContext('uid-other', { name: '이학생', isCoach: false }).firestore();
+
+  it('본인은 생성·순서 변경·삭제할 수 있다', async () => {
+    const db = student();
+    await assertSucceeds(setDoc(doc(db, 'records', 'mine'), { userName: '홍길동', order: 0 }));
+    await assertSucceeds(updateDoc(doc(db, 'records', 'mine'), { order: 1 }));
+    await assertSucceeds(deleteDoc(doc(db, 'records', 'mine')));
+    await assertSucceeds(deleteDoc(doc(db, 'records', 'mine'))); // 이미 없는 기록(다른 기기에서 삭제)
+  });
+
+  it('남은 조회만 되고 생성·수정·삭제·가로채기는 거부된다', async () => {
+    const db = other();
+    await assertSucceeds(getDoc(doc(db, 'records', 'rec1')));
+    await assertFails(setDoc(doc(db, 'records', 'fake'), { userName: '홍길동' }));
+    await assertFails(updateDoc(doc(db, 'records', 'rec1'), { order: 1 }));
+    await assertFails(updateDoc(doc(db, 'records', 'rec1'), { userName: '이학생' }));
+    await assertFails(deleteDoc(doc(db, 'records', 'rec1')));
+  });
+
+  it('본인도 기록을 남의 이름으로 바꾸지 못한다', async () => {
+    await assertFails(updateDoc(doc(student(), 'records', 'rec1'), { userName: '이학생' }));
+  });
+
+  it('코치는 피드백·삭제를 할 수 있다', async () => {
+    const db = coach();
+    await assertSucceeds(updateDoc(doc(db, 'records', 'rec1'), { feedback: '좋아요' }));
+    await assertSucceeds(deleteDoc(doc(db, 'records', 'rec1')));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
 describe('코치(김코치) — 계정 쓰기 허용, 서버시크릿은 코치도 차단', () => {
   it('users read/write/create 허용', async () => {
     const db = coach();

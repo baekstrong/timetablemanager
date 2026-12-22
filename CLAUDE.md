@@ -482,6 +482,14 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - 배포: Netlify sheets `6aeabd26…`(전환기: 증표 없으면 기록만) → 웹 배포 → `6aeabdf4…`(`REQUIRE_SIGN_IN = true`). 운영에서 증표 없음·무효·쓰기 시도 401, 테스트 계정 증표 200, `/occupancy` 공개 200 실측. **`REQUIRE_SIGN_IN`을 false로 되돌리지 말 것**(다시 누구나 명단을 읽고 쓴다). 번들·ZIP·digest 배포 스크립트는 Git 밖 `~/Library/Application Support/Codex/sheets-auth-2026-11-04/`.
 - Firestore `newStudentRegistrations` 읽기는 **코치만**(ruleset `38ecd249-…`, 운영 규칙과 3-way 병합). 공개 신청 화면은 생성·접수문자 결과 갱신만 하고 읽지 않는다. 비로그인 조회 거부 실측.
 
+### 훈련 기록(`records`) 쓰기는 본인·코치만 (2026-12-22)
+
+- 로그인한 수강생이면 남의 훈련 기록도 만들고 고치고 지울 수 있던 것을 막았다. 생성·수정·삭제는 본인(`userName` == 토큰 `name`) 또는 코치만, 수정은 기존·새 `userName`을 모두 검사한다. 조회는 로그인한 사람 전체 그대로.
+- `resource == null` 삭제 허용은 다른 기기에서 이미 지운 기록의 재삭제·오프라인 재전송용이다. `records`를 generic signedIn 목록에 다시 넣지 말 것(OR라 잠금이 뚫린다).
+- 운영 배포: ruleset `d84d8ed1-42c3-421b-912f-6026157d6a9b`(이전 `c7fc6f6f-…`에 이 변경만 병합), Rules API 53건·readback 일치·테스트 계정 실측 통과. 저장소와 운영의 다른 차이(휴일·휴강·입학반·FAQ·studentMeta·lockedSlots·studentCountSnapshots 쓰기)는 미배포 그대로.
+- Rules API `:test`에서 없는 문서는 `resource`를 생략하지 말고 `null`로 줄 것(생략하면 Null value error).
+- 남은 과제: `pinnedMemos`·`coachPinnedMemos`·`personalBests`·`oneRMRecords` 등 generic 목록의 나머지는 아직 로그인한 누구나 쓸 수 있다.
+
 ### 문자·캘린더 서버 함수 잠금 (2026-11-04)
 
 - 운영 `sms`의 `/send`·`/send-batch`가 로그인 없이 열려 있어 누구나 학원 번호로 아무 번호에 아무 문구나 보낼 수 있었다. 이제 **코치 증표만** 허용(`REQUIRE_COACH_FOR_FREE_TEXT = true`, 헤더 Bearer 또는 body `idToken`). **false로 되돌리지 말 것.** `/settings`는 공개 유지.

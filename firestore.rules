@@ -166,6 +166,17 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'agreedAt', 'updatedAt']));
     }
 
+    // 훈련 기록: 조회는 로그인한 사람 전체(랭킹·그래프), 생성·수정·삭제는 본인 또는 코치만(2026-12-22).
+    // 수정은 기존·새 userName 을 모두 검사해 남의 기록을 가져오거나 남에게 넘기지 못하게 한다.
+    // resource == null: 다른 기기에서 이미 지운 기록의 삭제(오프라인 재전송 포함)는 예전처럼 성공시킨다.
+    // ⚠️ 아래 generic 목록에 'records' 를 다시 넣지 말 것 — OR 시맨틱으로 이 잠금이 뚫린다.
+    match /records/{id} {
+      allow read: if signedIn();
+      allow create: if isCoach() || isSelf(request.resource.data.userName);
+      allow update: if isCoach() || (isSelf(resource.data.userName) && isSelf(request.resource.data.userName));
+      allow delete: if isCoach() || (signedIn() && resource == null) || isSelf(resource.data.userName);
+    }
+
     // ── 운영 + 훈련일지 컬렉션: 인증 사용자 read/write, 비인증 전면 차단 ──
     // ponytail: 우선 signedIn 으로 개방(락아웃 0 최우선). 소유자 단위 강화는 악용 시 별도 과제.
     // ⚠️ userSecrets/users 는 이 목록에 없어야 함(있으면 OR 시맨틱으로 위 차단이 뚫림).
@@ -174,7 +185,7 @@ service cloud.firestore {
         'makeupRequests', 'holdingRequests', 'absenceRequests', 'waitlistRequests', 'makeupWaitlists',
         'coachPinnedMemos', 'pinnedMemos', 'studentTerminations',
         'personalBests', 'monthlyStamps',
-        'records', 'freeWorkoutAttendance', 'freeWorkoutRoster',
+        'freeWorkoutAttendance', 'freeWorkoutRoster',
         'exercises', 'oneRMRecords', 'archivedMemos'
       ];
     }
