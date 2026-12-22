@@ -1190,5 +1190,6 @@ Codex의 프로젝트 진입 지침은 `AGENTS.md`다. 공통 업무 규칙은 �
 - 진행 중인 종목이 입력칸에 열려 있으면 세트 입력칸과 `기록 저장`을 숨긴다(안 한 세트까지 저장 방지). 다른 종목 기록은 그대로 가능. 빈 세트는 시작할 때 앞 세트 값으로 채운다(`fillBlankSets`).
 - 전체 화면 버튼은 한 번만 만들고 글자만 바꾼다 — 다시 그리면 입력칸 포커스가 빠질 때 탭이 사라진다. 단계가 바뀐 직후 0.7초 탭은 무시한다(더블탭으로 휴식이 건너뛰어지는 것 방지).
 - 한계: 웹앱이라 화면을 끄거나 훈련일지를 벗어나면 알림이 울리지 않을 수 있다(Wake Lock으로 화면 켜짐 유지, 15분 방치 시 해제). 1차 제외: 슈퍼세트, 버티기 시간 재기, 화면 꺼짐 푸시, 실제 휴식 시간 기록.
-- 캐시 `20261222-workout-timer`(student-workspace/workout-timer-logic), `20261222-workout-timer-3`(style), `20261222-workout-timer-4`(workout-timer/main). 새 Tailwind 클래스 없음.
+- 캐시 `20261222-workout-timer`(student-workspace/workout-timer-logic), `20261222-workout-timer-3`(style), `20261222-workout-timer-5`(workout-timer/workout-timer-sounds/main). 새 Tailwind 클래스 없음.
 - 알림음(2026-12-22 사용자 실기기 제보: 작고 무음 모드에서 안 남): 2.4kHz 사각파 '삐비비빅' 3번 약 3초(`scheduleAlarm`, 진폭 0.6 — 0.9로 올렸다가 같은 날 사용자 요청으로 낮춤), 버튼을 누르면 멈춘다. 아이폰은 기본값이 무음 스위치를 따르므로 울리는 동안만 `navigator.audioSession.type='playback'`, 끝나면 `auto`. 듣던 음악이 멈출 수 있어 `무음 모드에서도 울리기` 체크(기본 켬, 기기별 `workoutTimerSilentRing_v1`)를 지원 기기에만 보인다. 무음 모드·음악 재생 중 동작은 실기기 재확인 대기.
+- 알림음 5종(2026-12-22 사용자 요청: 여럿이 같이 쓰면 누구 알림인지 헷갈림): 삐비비빅(기본)·딩동·삐용삐용·도미솔도·호루라기. `modules/workout-timer-sounds.js`의 `ALARM_SOUNDS` 표에 음만 추가하면 늘어난다(진폭 0.6 공통, 3.3초 이내, 테스트 있음). 시작 카드의 `알림 소리`에서 고르면 바로 들려주고 기기별 `workoutTimerSound_v1`에 기억한다. 소리가 막혀 있다가 1초 넘어 풀리면 뒤늦게 울리지 않는다.

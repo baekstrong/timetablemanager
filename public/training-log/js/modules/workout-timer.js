@@ -6,6 +6,7 @@ import { renderSets, sanitizeSet } from './sets.js?v=20260925-student-ux';
 import { isRegisteredExercise } from './admin.js?v=20260925-student-ux';
 import { cloneSets, escapeHTML, localDate, setSummary } from './student-workspace-logic.js?v=20260925-student-ux';
 import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, clampRest, completeSet, createSession, editIndex, fillBlankSets, formatClock, formatRest, phaseOf, restoreSession, shouldAlarm, skipRest, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer';
+import { ALARM_SOUNDS, findAlarmSound, scheduleAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-5';
 
 const TAP_GUARD_MS = 700;           // 단계가 막 바뀐 직후의 탭(더블탭, 휴식 종료 순간 '건너뛰기') 무시
 const AWAKE_LIMIT_MS = 15 * 60_000; // 방치하면 화면 켜짐 유지를 푼다
@@ -54,28 +55,8 @@ function unlockSound() {
         if (audio.state !== 'running') audio.resume?.().catch(() => {});
     } catch { /* 소리를 못 써도 화면 표시는 남는다 */ }
 }
-// 알람시계식 '삐비비빅' 3번(약 3초). 휴대폰 스피커와 귀가 가장 민감한 2~3kHz 사각파라 작은 스피커에서도 또렷하다.
-export function scheduleAlarm(context, from) {
-    const tones = [];
-    for (let group = 0; group < 3; group++) {
-        for (let beat = 0; beat < 4; beat++) {
-            const at = from + group * 1.05 + beat * 0.16;
-            const tone = context.createOscillator();
-            const gain = context.createGain();
-            tone.type = 'square';
-            tone.frequency.value = 2400;
-            gain.gain.setValueAtTime(0, at);
-            gain.gain.linearRampToValueAtTime(0.6, at + 0.005);
-            gain.gain.setValueAtTime(0.6, at + 0.1);
-            gain.gain.linearRampToValueAtTime(0, at + 0.11);
-            tone.connect(gain).connect(context.destination);
-            tone.start(at);
-            tone.stop(at + 0.12);
-            tones.push(tone);
-        }
-    }
-    return tones;
-}
+const SOUND_KEY = 'workoutTimerSound_v1';
+const chosenSound = () => findAlarmSound(read(SOUND_KEY)).id;
 let ringing = [];
 let sessionReset = null;
 // 아이폰은 기본값이면 무음 스위치를 따라 소리가 꺼진다. 울리는 동안만 '재생'으로 바꾼다 —
@@ -96,8 +77,11 @@ function beep() {
     if (!audio) return;
     stopRinging();
     if (ringsInSilent()) setAudioSession('playback');
+    const askedAt = Date.now();
     const play = () => {
-        ringing = scheduleAlarm(audio, audio.currentTime + 0.1);
+        // 소리가 막혀 있다가 한참 뒤 다른 버튼에서 풀리면 뒤늦게 울리지 않는다.
+        if (Date.now() - askedAt > 1000) { setAudioSession('auto'); return; }
+        ringing = scheduleAlarm(audio, audio.currentTime + 0.1, chosenSound());
         sessionReset = setTimeout(stopRinging, 3500);
     };
     try {
@@ -249,6 +233,10 @@ function drawCard() {
             <label for="workoutTimerRest">세트 사이 휴식</label>
             <select id="workoutTimerRest">${REST_PRESETS.map(seconds => `<option value="${seconds}" ${seconds === rest ? 'selected' : ''}>${formatRest(seconds)}</option>`).join('')}<option value="custom" ${custom ? 'selected' : ''}>직접 입력</option></select>
             <span id="workoutTimerCustomWrap" ${custom ? '' : 'hidden'}><input id="workoutTimerRestCustom" type="number" inputmode="numeric" min="${MIN_REST}" max="${MAX_REST}" value="${rest}" aria-label="휴식 시간(초)"> 초</span>
+        </div>
+        <div class="workout-timer-rest">
+            <label for="workoutTimerSoundPick">알림 소리</label>
+            <select id="workoutTimerSoundPick">${ALARM_SOUNDS.map(({ id, name }) => `<option value="${id}" ${id === chosenSound() ? 'selected' : ''}>${name}</option>`).join('')}</select>
             <button type="button" id="workoutTimerSound">소리 듣기</button>
         </div>
         <button type="button" class="workout-timer-start" id="workoutTimerStart">타이머로 운동 시작</button>
@@ -259,6 +247,7 @@ function drawCard() {
         $('workoutTimerCustomWrap').hidden = event.target.value !== 'custom';
         if (event.target.value === 'custom') $('workoutTimerRestCustom').focus();
     });
+    $('workoutTimerSoundPick').addEventListener('change', event => { write(SOUND_KEY, event.target.value); unlockSound(); ring(); });
     $('workoutTimerSound').addEventListener('click', () => { unlockSound(); ring(); });
     $('workoutTimerStart').addEventListener('click', startWorkoutTimer);
 }
