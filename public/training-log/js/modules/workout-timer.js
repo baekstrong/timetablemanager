@@ -250,6 +250,12 @@ function finishAndSave() {
 }
 
 // ── 입력칸 아래 시작 카드 ──
+const soundOptions = () => ALARM_SOUNDS.map(({ id, name }) => `<option value="${id}" ${id === chosenSound() ? 'selected' : ''}>${name}</option>`).join('');
+// 시작 카드와 타이머 화면이 같은 값을 쓴다. 고르면 바로 들려준다.
+function pickSound(event) {
+    write(SOUND_KEY, event.target.value);
+    ring();
+}
 function readRestInput() {
     const select = $('workoutTimerRest');
     return clampRest(select?.value === 'custom' ? $('workoutTimerRestCustom').value : select?.value);
@@ -285,7 +291,7 @@ function drawCard() {
         </div>
         <div class="workout-timer-rest">
             <label for="workoutTimerSoundPick">알림 소리</label>
-            <select id="workoutTimerSoundPick">${ALARM_SOUNDS.map(({ id, name }) => `<option value="${id}" ${id === chosenSound() ? 'selected' : ''}>${name}</option>`).join('')}</select>
+            <select id="workoutTimerSoundPick">${soundOptions()}</select>
             <button type="button" id="workoutTimerSound">소리 듣기</button>
         </div>
         <button type="button" class="workout-timer-start" id="workoutTimerStart">타이머로 운동 시작</button>
@@ -297,7 +303,7 @@ function drawCard() {
         $('workoutTimerCustomWrap').hidden = event.target.value !== 'custom';
         if (event.target.value === 'custom') $('workoutTimerRestCustom').focus();
     });
-    $('workoutTimerSoundPick').addEventListener('change', event => { write(SOUND_KEY, event.target.value); ring(); });
+    $('workoutTimerSoundPick').addEventListener('change', pickSound);
     $('workoutTimerSound').addEventListener('click', ring);
     $('workoutTimerStart').addEventListener('click', startWorkoutTimer);
 }
@@ -325,6 +331,11 @@ function ensurePanel() {
             <div id="workoutTimerEdit"></div>
             <button type="button" id="workoutTimerEditDone">수정 마치기</button>
             <button type="button" id="workoutTimerUndo">방금 세트 취소</button>
+            <div class="workout-timer-rest workout-timer-sound">
+                <label for="workoutTimerPanelSound">알림 소리</label>
+                <select id="workoutTimerPanelSound">${soundOptions()}</select>
+                <button type="button" id="workoutTimerPanelListen">소리 듣기</button>
+            </div>
         </div>
         <footer>
             <button type="button" id="workoutTimerMain"></button>
@@ -344,6 +355,8 @@ function ensurePanel() {
         const button = event.target.closest('button');
         if (button) pickSet(picked === Number(button.dataset.set) ? null : Number(button.dataset.set));
     });
+    $('workoutTimerPanelSound').addEventListener('change', pickSound);
+    $('workoutTimerPanelListen').addEventListener('click', ring);
     $('workoutTimerEditDone').addEventListener('click', () => pickSet(null));
     $('workoutTimerStop').addEventListener('click', stopWithoutSaving);
     $('workoutTimerFinish').addEventListener('click', finishAndSave);
@@ -447,6 +460,8 @@ function drawPanel() {
     $('workoutTimerTitle').textContent = session.exercise;
     $('workoutTimerProgress').textContent = progressText(session);
     drawSetButtons(now);
+    const sound = $('workoutTimerPanelSound');
+    if (sound !== document.activeElement) sound.value = chosenSound(); // 고르는 중에는 건드리지 않는다
     $('workoutTimerLabel').textContent = phase === 'rest' ? (soundBlocked() ? '휴식 중 · 화면을 누르면 소리가 켜져요' : sleepy ? '휴식 중 · 화면이 꺼지지 않게 해주세요' : '휴식 중') : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;
     $('workoutTimerAdjust').hidden = phase !== 'rest';
     $('workoutTimerEditDone').hidden = picked === null;
