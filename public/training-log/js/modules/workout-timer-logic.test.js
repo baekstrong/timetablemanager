@@ -30,6 +30,9 @@ describe('workout timer', () => {
         expect(copied.sets.map(s => `${s.intensity.value}x${s.reps.value}`)).toEqual(['75x5', '75x8']);
         expect(editSet(completeSet(start(3), T), 0, set('75')).sets.map(s => s.intensity.value)).toEqual(['75', '80', '80']);
         expect(editSet(start(1), 0, set('75')).sets).toEqual([set('75')]);
+        // 더 앞의 세트로 돌아가 고치면 그 세트만 바뀐다
+        const three = completeSet(completeSet(completeSet(start(1), T), T), T);
+        expect(editSet(three, 0, set('60'))).toMatchObject({ done: 3, restEndAt: three.restEndAt, sets: ['60', '80', '80', '80'].map(set) });
     });
     it('ignores untouched rows after the last typed set', () => {
         const blank = { intensity: { value: '', unit: 'kg' }, reps: { value: '', unit: '회' } };

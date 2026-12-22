@@ -117,7 +117,19 @@ function letSleep() {
 }
 
 // ── 세션 ──
+let picked = null; // 위쪽 세트 버튼으로 골라 고치는 중인 세트. null이면 방금 한 세트(휴식)나 이번 세트
+const shownSet = now => picked ?? editIndex(session, now);
+function pickSet(index) {
+    if (!session || saving) return;
+    const edit = $('workoutTimerEdit');
+    // 아이폰은 버튼을 눌러도 입력칸 포커스가 남아 수정칸이 바뀌지 않는다.
+    if (edit.contains(document.activeElement)) document.activeElement.blur();
+    picked = index;
+    drawPanel();
+    if (index !== null) edit.scrollIntoView({ block: 'nearest' });
+}
 function setSession(next) {
+    if (next?.done !== session?.done) picked = null; // 세트를 완료·취소하면 원래 흐름으로
     session = next;
     if (session) write(sessionKey(), session);
     else localStorage.removeItem(sessionKey());
@@ -272,7 +284,7 @@ function ensurePanel() {
         <div class="workout-timer-body">
             <header><h2 id="workoutTimerTitle"></h2><button type="button" id="workoutTimerMinimize">접기</button></header>
             <p id="workoutTimerProgress"></p>
-            <div id="workoutTimerDots" aria-hidden="true"></div>
+            <div id="workoutTimerDots" role="group" aria-label="고칠 세트 선택"></div>
             <div class="workout-timer-main">
                 <p id="workoutTimerLabel" role="status"></p>
                 <p id="workoutTimerBig"></p>
@@ -280,6 +292,7 @@ function ensurePanel() {
                 <div id="workoutTimerAdjust"><button type="button" data-delta="-15">−15초</button><button type="button" data-delta="15">+15초</button></div>
             </div>
             <div id="workoutTimerEdit"></div>
+            <button type="button" id="workoutTimerEditDone">수정 마치기</button>
             <button type="button" id="workoutTimerUndo">방금 세트 취소</button>
         </div>
         <footer>
@@ -296,6 +309,11 @@ function ensurePanel() {
     $('workoutTimerMinimize').addEventListener('click', () => { if (session) setSession({ ...session, minimized: true }); });
     $('workoutTimerMain').addEventListener('click', onMainButton);
     $('workoutTimerUndo').addEventListener('click', () => { if (session && !saving) setSession(undoSet(session, Date.now())); });
+    $('workoutTimerDots').addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (button) pickSet(picked === Number(button.dataset.set) ? null : Number(button.dataset.set));
+    });
+    $('workoutTimerEditDone').addEventListener('click', () => pickSet(null));
     $('workoutTimerStop').addEventListener('click', stopWithoutSaving);
     $('workoutTimerFinish').addEventListener('click', finishAndSave);
     $('workoutTimerAdjust').addEventListener('click', event => {
@@ -323,19 +341,21 @@ function onEditInput(event) {
 function drawEdit(now) {
     const edit = $('workoutTimerEdit');
     if (!edit || edit.contains(document.activeElement)) return; // 입력 중이면 칸을 벗어난 뒤 갱신
-    const index = editIndex(session, now);
+    const index = shownSet(now);
     const set = session.sets[index];
     edit.dataset.index = index;
     const field = (name, value, unit, numeric = true) => `<label><input type="text" inputmode="${numeric ? 'decimal' : 'text'}" data-field="${name}" data-index="${index}" value="${escapeHTML(value)}" aria-label="${index + 1}세트 ${escapeHTML(unit)}"> ${escapeHTML(unit)}</label>`;
     const { intensity, reps } = set;
-    edit.innerHTML = `<p>${phaseOf(session, now) === 'work' ? `${index + 1}세트` : `방금 한 ${index + 1}세트`} · 다르게 했다면 고쳐주세요</p><div>${
+    const title = picked !== null ? `${index + 1}세트 수정 중 · 고치면 바로 반영돼요`
+        : `${phaseOf(session, now) === 'work' ? '' : '방금 한 '}${index + 1}세트 · 다르게 했다면 고쳐주세요`;
+    edit.innerHTML = `<p>${title}</p><div>${
         intensity.unit === '맨몸' ? '<span>맨몸</span>' : field('intensity.value', intensity.value, intensity.unit, intensity.unit === 'kg')
     }${reps.unit === '초 x 회' ? field('reps.value', reps.value, '초') + field('reps.count', reps.count || '', '회') : field('reps.value', reps.value, reps.unit)}</div>`;
 }
 function drawClock(now) {
     const phase = phaseOf(session, now);
     if (phase !== shownPhase) { draw(); return; }
-    if ($('workoutTimerEdit').dataset.index !== String(editIndex(session, now))) drawEdit(now); // 입력 중에 휴식이 끝났던 경우
+    if ($('workoutTimerEdit').dataset.index !== String(shownSet(now))) drawEdit(now); // 입력 중에 휴식이 끝났던 경우
     const next = session.sets[session.done];
     const over = session.restEndAt && phase === 'work' ? now - session.restEndAt : null;
     const clock = phase === 'rest' ? formatClock(session.restEndAt - now) : '';
@@ -367,6 +387,23 @@ function draw() {
     }
     if (!session) shownPhase = '';
 }
+// 버튼을 새로 만들지 않고 고쳐 쓴다 — 입력칸을 벗어나며 누른 탭이 사라지지 않게.
+function drawSetButtons(now) {
+    const box = $('workoutTimerDots');
+    while (box.children.length > session.done + 1) box.lastChild.remove();
+    while (box.children.length <= session.done) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.set = box.children.length;
+        button.innerHTML = `<i></i><span>${box.children.length + 1}세트</span>`;
+        box.append(button);
+    }
+    [...box.children].forEach((button, index) => {
+        button.className = index < session.done ? 'done' : 'now';
+        button.setAttribute('aria-pressed', String(index === shownSet(now)));
+        button.setAttribute('aria-label', `${index + 1}세트 고치기`);
+    });
+}
 function drawPanel() {
     const now = Date.now();
     const phase = phaseOf(session, now);
@@ -376,10 +413,11 @@ function drawPanel() {
     $('workoutTimerBar').dataset.phase = restOver ? 'over' : phase;
     $('workoutTimerTitle').textContent = session.exercise;
     $('workoutTimerProgress').textContent = session.done ? `${session.done}세트 완료` : '첫 세트';
-    $('workoutTimerDots').innerHTML = '<i class="done"></i>'.repeat(session.done) + '<i class="now"></i>';
+    drawSetButtons(now);
     $('workoutTimerLabel').textContent = phase === 'rest' ? (soundBlocked() ? '휴식 중 · 화면을 누르면 소리가 켜져요' : '휴식 중') : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;
     $('workoutTimerAdjust').hidden = phase !== 'rest';
-    $('workoutTimerUndo').hidden = !session.done;
+    $('workoutTimerEditDone').hidden = picked === null;
+    $('workoutTimerUndo').hidden = !session.done || picked !== null;
     $('workoutTimerFinish').hidden = !session.done;
     $('workoutTimerFinish').textContent = `운동 끝내기 · ${session.done}세트 저장`;
     $('workoutTimerMain').textContent = phase === 'rest' ? '휴식 건너뛰기' : `${session.done + 1}세트 완료`;
@@ -396,6 +434,7 @@ export function unmountWorkoutTimer() {
     ticker = null;
     letSleep();
     session = null;
+    picked = null;
     user = null;
     draw();
 }
