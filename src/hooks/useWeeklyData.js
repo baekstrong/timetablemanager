@@ -23,7 +23,7 @@ import {
 /**
  * 주간 Firebase 데이터(보강, 홀딩, 결석, 공휴일, 대기) 로딩 + 자동 리프레시 훅
  */
-export function useWeeklyData({ students, studentData, mode, readOnly = false }) {
+export function useWeeklyData({ user, students, studentData, mode, readOnly = false }) {
     const [currentWeekStart, setCurrentWeekStart] = useState(() => getThisWeekRange().start);
     const [weekMakeupRequests, setWeekMakeupRequests] = useState([]);
     const [firebaseHoldings, setFirebaseHoldings] = useState([]);
@@ -38,6 +38,8 @@ export function useWeeklyData({ students, studentData, mode, readOnly = false })
     const [loadedWeekStart, setLoadedWeekStart] = useState(null);
     const [weeklyDataError, setWeeklyDataError] = useState('');
     const requestId = useRef(0);
+    const isCoach = user?.role === 'coach';
+    const username = user?.username;
 
     // Check only at the Sunday boundary or when returning to an open tab. This
     // updates the week without reintroducing periodic Firestore polling.
@@ -124,9 +126,10 @@ export function useWeeklyData({ students, studentData, mode, readOnly = false })
 
             const allAbsences = absenceArrays.flat();
 
-            // Auto-complete passed active makeups (병렬 처리)
+            // 지난 보강 자동 완료 (병렬). 코치는 전체, 수강생은 본인 것만 — 남의 보강은 바꾸지 않는다.
             const passedActiveMakeups = readOnly ? [] : (makeups || []).filter(m =>
-                m.status === 'active' && isClassWithinMinutes(m.makeupClass.date, m.makeupClass.period, 0)
+                m.status === 'active' && (isCoach || m.studentName === username)
+                && isClassWithinMinutes(m.makeupClass.date, m.makeupClass.period, 0)
             );
             await Promise.all(passedActiveMakeups.map(async (makeup) => {
                 try {
@@ -154,7 +157,7 @@ export function useWeeklyData({ students, studentData, mode, readOnly = false })
             // 마지막 정상 화면 유지. 불완전한 조회로 여석 백스톱을 열지 않는다.
             throw error;
         }
-    }, [readOnly, currentWeekStart]);
+    }, [readOnly, currentWeekStart, isCoach, username]);
 
     const cancelPending = useCallback(() => { requestId.current++; }, []);
     useEffect(() => {

@@ -46,8 +46,8 @@ function harness() {
     });
     const source = readFileSync(new URL('./useWeeklyData.js', import.meta.url), 'utf8');
     vm.runInContext(source.slice(source.indexOf('export function useWeeklyData')).replace('export ', ''), ctx);
-    return { calls, emit: name => listeners.get(name)?.(), render(students = [], studentData) {
-        cursor = 0; effects = []; ctx.props = { students, studentData, mode: 'coach' };
+    return { calls, emit: name => listeners.get(name)?.(), render(students = [], studentData, user) {
+        cursor = 0; effects = []; ctx.props = { user, students, studentData, mode: 'coach' };
         const result = vm.runInContext('useWeeklyData(props)', ctx);
         effects.forEach(fn => fn());
         return result;
@@ -147,4 +147,20 @@ it('잠든 탭을 연말 일요일에 다시 열면 현재 주로 전환하고 �
     await vi.advanceTimersByTimeAsync(0);
     expect(h.calls.getHoldingsByWeek).toHaveBeenLastCalledWith('2026-12-28', '2027-01-01');
     expect(h.render(students).weeklyDataLoaded).toBe(true);
+});
+
+it.each([
+    ['수강생은 본인 것만', { username: 'A', role: 'student' }, ['m1']],
+    ['코치는 전체', { username: '코치', role: 'coach' }, ['m1', 'm2']],
+])('지난 보강 자동 완료: %s', async (_label, user, expected) => {
+    const h = harness();
+    const past = { date: '2026-09-04', period: 1 };
+    h.calls.getMakeupRequestsByWeek.mockResolvedValue([
+        { id: 'm1', studentName: 'A', status: 'active', makeupClass: past },
+        { id: 'm2', studentName: 'B', status: 'active', makeupClass: past },
+        { id: 'm3', studentName: 'A', status: 'active', makeupClass: { date: '2026-09-11', period: 1 } },
+    ]);
+    h.render([], undefined, user);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.calls.completeMakeupRequest.mock.calls.map(([id]) => id)).toEqual(expected);
 });

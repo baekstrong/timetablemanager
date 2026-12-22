@@ -1287,7 +1287,7 @@ export const confirmMakeupSwap = async ({ waitId, partnerWaitId = null, makeups,
         siblingSnaps.forEach((snap, i) => {
             const data = snap.exists() ? snap.data() : null;
             if (!data || !['waiting', 'notified'].includes(data.status)) return;
-            tx.update(siblingRefs[i], { status: 'cancelled', cancelReason: 'swap-group', updatedAt: serverTimestamp() });
+            tx.update(siblingRefs[i], { status: 'cancelled', cancelReason: 'swap-group', swapId, updatedAt: serverTimestamp() });
             if (data.status === 'notified') freedSlots.push({ date: data.date, day: data.day, period: data.period });
         });
         return {
