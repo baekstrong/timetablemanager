@@ -65,8 +65,8 @@ export function scheduleAlarm(context, from) {
             tone.type = 'square';
             tone.frequency.value = 2400;
             gain.gain.setValueAtTime(0, at);
-            gain.gain.linearRampToValueAtTime(0.9, at + 0.005);
-            gain.gain.setValueAtTime(0.9, at + 0.1);
+            gain.gain.linearRampToValueAtTime(0.6, at + 0.005);
+            gain.gain.setValueAtTime(0.6, at + 0.1);
             gain.gain.linearRampToValueAtTime(0, at + 0.11);
             tone.connect(gain).connect(context.destination);
             tone.start(at);
