@@ -334,6 +334,16 @@ describe('보강·보강 대기 — 본인과 코치만, 남의 것은 맞교환
 });
 
 // ─────────────────────────────────────────────────────────────
+describe('운영 설정 — 쓰기는 코치만', () => {
+  it.each(['holidays', 'disabledClasses', 'entranceClasses', 'registrationFAQ', 'studentMeta', 'lockedSlots', 'studentCountSnapshots'])('%s', async name => {
+    await assertFails(setDoc(doc(student(), name, 'cfg'), { a: 1 }));
+    await assertFails(setDoc(doc(anon(), name, 'cfg'), { a: 1 }));
+    await assertSucceeds(setDoc(doc(coach(), name, 'cfg'), { a: 1 }));
+    await assertSucceeds(getDoc(doc(student(), name, 'cfg')));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
 describe('코치(김코치) — 계정 쓰기 허용, 서버시크릿은 코치도 차단', () => {
   it('users read/write/create 허용', async () => {
     const db = coach();

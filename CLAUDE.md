@@ -486,7 +486,7 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 
 - 로그인한 수강생이면 남의 훈련 기록도 만들고 고치고 지울 수 있던 것을 막았다. 생성·수정·삭제는 본인(`userName` == 토큰 `name`) 또는 코치만, 수정은 기존·새 `userName`을 모두 검사한다. 조회는 로그인한 사람 전체 그대로.
 - `resource == null` 삭제 허용은 다른 기기에서 이미 지운 기록의 재삭제·오프라인 재전송용이다. `records`를 generic signedIn 목록에 다시 넣지 말 것(OR라 잠금이 뚫린다).
-- 운영 배포: ruleset `d84d8ed1-42c3-421b-912f-6026157d6a9b`(이전 `c7fc6f6f-…`에 이 변경만 병합), Rules API 53건·readback 일치·테스트 계정 실측 통과. 저장소와 운영의 다른 차이(휴일·휴강·입학반·FAQ·studentMeta·lockedSlots·studentCountSnapshots 쓰기)는 미배포 그대로.
+- 운영 배포: ruleset `d84d8ed1-42c3-421b-912f-6026157d6a9b`(이전 `c7fc6f6f-…`에 이 변경만 병합), Rules API 53건·readback 일치·테스트 계정 실측 통과. 당시 남았던 저장소·운영 차이는 같은 날 아래 '운영 설정' 후속에서 모두 배포했다.
 - Rules API `:test`에서 없는 문서는 `resource`를 생략하지 말고 `null`로 줄 것(생략하면 Null value error).
 - **메모·1RM·공식 기록도 같은 제한 (같은 날 후속)**: `pinnedMemos`·`archivedMemos`·`coachPinnedMemos`·`oneRMRecords`는 문서 id(이름)의 본인 또는 코치만 쓰고, `userName` 필드가 있으면 문서 id와 같아야 한다. `coachPinnedMemos`는 수강생이 체크리스트 완료·삭제를 하므로 본인 쓰기를 막지 말 것. `personalBests`는 `userName` 본인 또는 코치이며, 생성 때 문서 id 앞부분(`이름__`)도 본인이어야 한다(남의 id 선점으로 등록을 막는 것 방지 — `buildPRDocId` 형식을 바꾸면 규칙도 같이 고칠 것). 조회는 로그인한 사람 전체. 운영 ruleset `308fefe1-2565-4730-bbe5-2b9b26a0d145`, Rules API 202건·readback·테스트 계정 실측 통과.
 - **홀딩·결석·시간표 변경 대기·도장·게시판도 제한 (같은 날 후속)**: 조회는 로그인한 사람 전체 그대로, 코치는 전부 가능. 수강생은 아래만 쓸 수 있으니 **수강생 쓰기에 새 필드·상태를 넣으면 규칙의 `hasOnly` 목록도 같이 고칠 것**(안 그러면 운영에서 permission-denied).
@@ -501,6 +501,8 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
   - 보강 횟수를 다 쓴 남의 대기 취소는 수강생에게 거부되며(앱은 로그만 남기고 다음 순번으로 진행) 코치 시간표가 정리한다. `useWeeklyData`의 지난 보강 완료는 수강생이면 본인 것만.
   - 규칙 `started()`의 교시 시작 시각은 `mockData.js` PERIODS의 복제본이다. 교시 시간을 바꾸면 **운영 규칙도 배포**할 것(`src/utils/firestoreRulesPeriods.test.js`가 저장소 불일치를 잡는다).
   - 운영 ruleset `362b1775-36da-4325-abf4-b3bf767326d9`, Rules API 603건·readback·테스트 계정 실측 24건(실제 맞교환 트랜잭션 포함) 통과. 되돌릴 때 직전은 `f5fd6943-…`.
+- **운영 설정도 코치만 (같은 날 후속)**: `holidays`·`disabledClasses`·`entranceClasses`·`registrationFAQ`(조회는 공개), `studentMeta`·`lockedSlots`·`studentCountSnapshots`(조회는 로그인)의 쓰기는 코치만. 수강생·공개 신청 화면에서 이 컬렉션에 쓰는 기능을 만들면 운영에서 거부된다. 운영 ruleset `fae84c7c-2052-4c1c-ab32-a02ff720308b`(직전 `362b1775-…`), Rules API 708건·readback·테스트 계정 실측 35건 통과.
+  - **이 배포부터 운영 규칙 = 저장소 `firestore.rules` 전체.** 다음 배포도 먼저 운영본과 저장소를 비교하고, 배포한 변경은 바로 커밋해 같은 상태를 유지할 것.
 - 남은 한계: 앱 밖에서 본인 보강을 직접 만들면 정원·주간 횟수·요일 규칙은 규칙으로 못 막는다(여석이 시트에 있음). 글의 `commentCount`는 댓글 없이도 ±1 바꿀 수 있다. 본인 메모에 넣은 악성 문구는 규칙으로 못 막으므로 화면에서 막는다(아래).
 - **훈련일지 화면의 저장형 스크립트 삽입 차단 (같은 날 후속)**: 수강생 메모·종목명·코멘트·세트 값이 코치 화면(`coach.js` 메모 카드·전체 기록 카드·수강생 칩)과 `records.js`(기록 카드 세트·수정 창·코치 메모 대시보드·메모 보관함)에 이스케이프 없이 그려져, 수강생이 메모에 넣은 코드가 코치 권한으로 실행됐다. 저장된 값은 모두 `escCoach`/`escapeHTML`/`esc`로 감싸고, 인라인 핸들러에는 값을 끼워 넣지 말고 `data-*` 속성 + `this.dataset`으로 넘길 것(HTML 이스케이프만으로는 `onclick` 안의 JS 문자열을 못 막는다). 회귀 `stored-xss.test.js`, 캐시 `20261222-escape`(ui/records/auth/coach/main).
 
@@ -692,7 +694,7 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - 게시판(PostList/PostDetail/CommentItem) 이름 앞에 `GraduateBadge` — 사용자 확정 시안 A: `--cta-dark` 꽉 찬 칩 + 흰 학사모 아이콘 `졸업`. 학년·티어 칩도 **함께 표시**(사용자 결정). 맵은 `getGraduatedMap`이 티어·학년과 같은 `getUsersMaps` 1회 스캔을 공유한다(따로 스캔 금지).
 - 취소: 코치 화면에서 졸업 칩을 누르면 확인 후 `graduated=false`. 종료 뒤 수강생 목록에서 사라진 사람은 게시판 칩으로, 재등록해 목록에 다시 보이면 목록 칩으로 취소한다. 수강 종료 자체는 되돌리지 않는다.
 - **종료 안내 팝업 제외 (2026-12-01 사용자 요청)**: 명예 졸업자에게는 내 수업의 `수강 기간이 만료되었습니다`/`오늘은 마지막 수업일입니다` 팝업을 띄우지 않는다. 이미 읽는 성장 프로필(`getStudentGrowth`)의 `graduated`를 쓴다(추가 조회 없음). 프로필을 읽는 동안은 보류하고, 읽기에 실패하면 기존처럼 띄운다.
-- 규칙: 본인 users 문서 갱신에서 `graduated`·`graduatedAt`도 막는다(`isCoach`와 같이). 수강생이 스스로 졸업 칩을 달 수 없게. 운영 규칙 배포 완료(2026-12-01, ruleset `c7fc6f6f-…`, 운영 규칙에 이 항목만 병합, Rules API 테스트 10건·readback 일치. 저장소의 나머지 권한 강화 차이는 미배포 그대로).
+- 규칙: 본인 users 문서 갱신에서 `graduated`·`graduatedAt`도 막는다(`isCoach`와 같이). 수강생이 스스로 졸업 칩을 달 수 없게. 운영 규칙 배포 완료(2026-12-01, ruleset `c7fc6f6f-…`, 운영 규칙에 이 항목만 병합, Rules API 테스트 10건·readback 일치. 나머지 차이는 2026-12-22에 모두 배포).
 
 ### WeeklySchedule 수강생 상태
 
