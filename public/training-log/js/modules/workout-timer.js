@@ -6,7 +6,7 @@ import { renderSets, sanitizeSet } from './sets.js?v=20260925-student-ux';
 import { isRegisteredExercise } from './admin.js?v=20260925-student-ux';
 import { cloneSets, escapeHTML, localDate, setSummary } from './student-workspace-logic.js?v=20260925-student-ux';
 import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, restoreSession, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer-7';
-import { ALARM_SOUNDS, findAlarmSound, loadAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-10';
+import { ALARM_SOUNDS, findAlarmSound, loadAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-12';
 
 const TAP_GUARD_MS = 700;           // 단계가 막 바뀐 직후의 탭(더블탭, 휴식 종료 순간 '건너뛰기') 무시
 const AWAKE_LIMIT_MS = 15 * 60_000; // 방치하면 화면 켜짐 유지를 푼다

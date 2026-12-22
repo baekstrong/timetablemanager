@@ -10,6 +10,6 @@ describe('휴식 종료 알림음', () => {
     });
     it('고른 적이 없거나 뺀 소리면 기본음을 쓴다', () => {
         for (const id of [null, 'bell', 'buzzer', 'melody', 'whistle']) expect(findAlarmSound(id).id).toBe('beep');
-        expect(findAlarmSound('wood').id).toBe('wood');
+        for (const id of ['wood', 'elara', 'titan']) expect(findAlarmSound(id).id).toBe(id);
     });
 });
