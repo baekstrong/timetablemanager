@@ -1,0 +1,22 @@
+.workout-timer-resume {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: calc(100% - 32px);
+    max-width: 700px;
+    min-height: 52px;
+    margin: calc(12px + env(safe-area-inset-top, 0px)) auto 0;
+    padding: 10px 14px;
+    border: 1px solid var(--accent);
+    border-radius: var(--r-md);
+    background: var(--accent-10);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.workout-timer-resume span { min-width: 0; overflow-wrap: anywhere; }
+.workout-timer-resume b { flex: none; color: var(--accent-hover); }

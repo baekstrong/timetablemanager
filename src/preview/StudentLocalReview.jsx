@@ -3,6 +3,7 @@ import StudentSchedule from '../components/schedule/StudentSchedule';
 import HoldingManager from '../components/HoldingManager';
 import StudentInfo from '../components/StudentInfo';
 import BottomNav from '../components/BottomNav';
+import WorkoutTimerResume from '../components/WorkoutTimerResume';
 import NoticeTicker from '../components/board/NoticeTicker';
 import StudentGrowthHeader from '../components/StudentGrowthHeader';
 import PushNudge from '../components/PushNudge';
@@ -53,6 +54,7 @@ export default function StudentLocalReview() {
             <button onClick={() => location.reload()}>예시 초기화</button>
         </div>
         {notice && <p className="slr-notice" role="status">{notice}</p>}
+        <WorkoutTimerResume userName={reviewUser.username} onOpen={() => navigate('training-log')} />
         {(page === 'schedule' || page === 'today') && <div className="schedule-container mode-student student-class-page">
             <StudentGrowthHeader user={reviewUser} tier="rookie" xp={18617} onOpen={() => navigate('ranking', 'graph')} />
             <PushNudge user={reviewUser} previewState={new URLSearchParams(location.search).get('push') || 'ios-safari'} />

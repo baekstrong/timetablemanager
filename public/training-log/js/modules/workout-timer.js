@@ -51,10 +51,15 @@ function unlockSound() {
     try {
         const Context = window.AudioContext || window.webkitAudioContext;
         if (!Context) return;
-        if (!audio || audio.state === 'closed') audio = new Context();
+        if (!audio || audio.state === 'closed') {
+            audio = new Context();
+            audio.onstatechange = () => { if (session) draw(); };
+        }
         if (audio.state !== 'running') audio.resume?.().catch(() => {});
     } catch { /* 소리를 못 써도 화면 표시는 남는다 */ }
 }
+// 새로고침·앱 전환 뒤에는 한 번 눌러야 소리가 다시 열린다.
+const soundBlocked = () => Boolean(window.AudioContext || window.webkitAudioContext) && audio?.state !== 'running';
 const SOUND_KEY = 'workoutTimerSound_v1';
 const chosenSound = () => findAlarmSound(read(SOUND_KEY)).id;
 let ringing = [];
@@ -351,7 +356,11 @@ function draw() {
         document.body.classList.toggle('workout-timer-open', open);
         document.body.classList.toggle('workout-timer-docked', Boolean(session) && !open);
         if (session) drawPanel();
-        if (open && !wasOpen) $('workoutTimerMain').focus({ preventScroll: true });
+        if (open && !wasOpen) {
+            $('workoutTimerMain').focus({ preventScroll: true });
+            // 실수로 뒤로가기를 눌러도 훈련일지를 나가지 않고 타이머만 접히게 한다.
+            if (!history.state?.workoutTimer) history.pushState({ workoutTimer: true }, '');
+        }
     }
     if (!session) shownPhase = '';
 }
@@ -365,7 +374,7 @@ function drawPanel() {
     $('workoutTimerTitle').textContent = session.exercise;
     $('workoutTimerProgress').textContent = session.done ? `${session.done}세트 완료` : '첫 세트';
     $('workoutTimerDots').innerHTML = '<i class="done"></i>'.repeat(session.done) + '<i class="now"></i>';
-    $('workoutTimerLabel').textContent = phase === 'rest' ? '휴식 중' : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;
+    $('workoutTimerLabel').textContent = phase === 'rest' ? (soundBlocked() ? '휴식 중 · 화면을 누르면 소리가 켜져요' : '휴식 중') : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;
     $('workoutTimerAdjust').hidden = phase !== 'rest';
     $('workoutTimerUndo').hidden = !session.done;
     $('workoutTimerFinish').hidden = !session.done;
@@ -398,4 +407,13 @@ export function mountWorkoutTimer() {
     if (session) startTicking();
 }
 
-if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(); });
+if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        if (session && audio && audio.state !== 'running') unlockSound();
+        tick();
+    });
+    // 아이폰 사파리는 빈 곳을 누르면 click이 생기지 않아 touchend도 함께 듣는다.
+    for (const type of ['touchend', 'click']) document.addEventListener(type, () => { if (session && soundBlocked()) unlockSound(); }, true);
+    window.addEventListener('popstate', () => { if (session && !session.minimized) setSession({ ...session, minimized: true }); });
+}

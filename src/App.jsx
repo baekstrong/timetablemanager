@@ -19,6 +19,7 @@ import ContractView from './components/ContractView';
 const Ranking = lazy(() => import('./components/Ranking'));
 const AnalyticsDashboard = lazy(() => import('./components/AnalyticsDashboard'));
 import BottomNav from './components/BottomNav';
+import WorkoutTimerResume from './components/WorkoutTimerResume';
 import ImpersonationBanner from './components/ImpersonationBanner';
 import UpdateBanner from './components/UpdateBanner';
 import StudentGrowthModal from './components/StudentGrowthModal';
@@ -504,6 +505,9 @@ function AppContent() {
       {updateAvailable && <UpdateBanner />}
       {impersonationOrigin && user && user.role === 'student' && (
         <ImpersonationBanner studentName={user.username} onExit={handleExitImpersonation} />
+      )}
+      {currentPage !== 'login' && user?.role === 'student' && (
+        <WorkoutTimerResume key={user.username} userName={user.username} onOpen={() => handleNavigate('training-log')} />
       )}
       <Suspense fallback={<PageLoading />}>
         {renderPage()}
