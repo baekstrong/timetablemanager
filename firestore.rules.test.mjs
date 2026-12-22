@@ -19,7 +19,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc,
-  collection, getDocs, addDoc,
+  collection, getDocs, addDoc, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 
 let testEnv;
@@ -53,7 +53,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'recruitmentMonths', '2099-11'), { month: '2099-11', status: 'open', notice: '', inquiryPhone: '' });
     await setDoc(doc(db, 'recruitmentMonths', '2099-10'), { month: '2099-10', status: 'closed', notice: '', inquiryPhone: '' });
     await setDoc(doc(db, 'entranceClasses', 'nov-open'), { date: '2099-11-07', isActive: true, closed: false, maxCapacity: 6, currentCount: 1 });
-    await setDoc(doc(db, 'makeupRequests', 'm1'), { userName: '홍길동', status: 'active' });
+    await setDoc(doc(db, 'makeupRequests', 'm1'), { studentName: '홍길동', status: 'active' });
     await setDoc(doc(db, 'records', 'rec1'), { userName: '홍길동' });
     await setDoc(doc(db, 'posts', 'p1'), { author: '홍길동', isCoach: false, category: 'free', pinned: false, title: 't', likes: [], commentCount: 0, deleted: false });
     await setDoc(doc(db, 'posts', 'p1', 'comments', 'c1'), { author: '홍길동', isCoach: false, content: 'c', deleted: false });
@@ -158,7 +158,7 @@ describe('학생 본인(홍길동) — 앱이 쓰는 접근 허용, 코치권한
   it('운영/훈련일지/게시판 read·write 허용', async () => {
     const db = student();
     await assertSucceeds(getDoc(doc(db, 'makeupRequests', 'm1')));
-    await assertSucceeds(setDoc(doc(db, 'makeupRequests', 'm2'), { userName: '홍길동' }));
+    await assertSucceeds(setDoc(doc(db, 'makeupRequests', 'm2'), { studentName: '홍길동', status: 'active' }));
     await assertSucceeds(setDoc(doc(db, 'records', 'rec2'), { userName: '홍길동' }));
     await assertSucceeds(setDoc(doc(db, 'personalBests', '홍길동__스쿼트'), { userName: '홍길동' }));
     await assertSucceeds(addDoc(collection(db, 'posts'), { author: '홍길동', isCoach: false, category: 'free' }));
@@ -301,6 +301,39 @@ describe('홀딩·결석·시간 변경·도장·게시판 — 본인과 코치�
 });
 
 // ─────────────────────────────────────────────────────────────
+describe('보강·보강 대기 — 본인과 코치만, 남의 것은 맞교환·자리 안내만', () => {
+  const X = { date: '2099-12-23', day: '수', period: 5 };
+  const Y = { date: '2099-12-24', day: '목', period: 4 };
+  const wait = { studentName: '이학생', ...Y, originalClass: X, status: 'waiting', notifiedAt: null };
+  const makeup = (studentName, originalClass, makeupClass, swapWith) => ({ studentName, originalClass, makeupClass, status: 'active', swapId: 'w1', swapWith });
+  beforeEach(() => testEnv.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'makeupWaitlists', 'w1'), wait);
+    await setDoc(doc(ctx.firestore(), 'makeupRequests', 'other'), { studentName: '이학생', originalClass: X, makeupClass: Y, status: 'active' });
+  }));
+  const swap = (db, { mine = true, accept = true } = {}) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'makeupRequests', 'swap__이학생__2099-12-23__5'), makeup('이학생', X, Y, '홍길동'));
+    if (mine) batch.set(doc(db, 'makeupRequests', 'swap__홍길동__2099-12-24__4'), makeup('홍길동', Y, X, '이학생'));
+    if (accept) batch.update(doc(db, 'makeupWaitlists', 'w1'), { status: 'accepted', swapWith: '홍길동' });
+    return batch.commit();
+  };
+
+  it('맞교환은 두 보강과 상대 대기를 함께 바꿀 때만 허용', async () => {
+    await assertFails(swap(student(), { mine: false }));
+    await assertFails(swap(student(), { accept: false }));
+    await assertSucceeds(swap(student()));
+  });
+
+  it('남의 보강·대기 취소 차단, 다음 순번 안내는 서버 시각으로만 허용', async () => {
+    const db = student();
+    await assertFails(updateDoc(doc(db, 'makeupRequests', 'other'), { status: 'cancelled' }));
+    await assertFails(updateDoc(doc(db, 'makeupWaitlists', 'w1'), { status: 'cancelled' }));
+    await assertFails(updateDoc(doc(db, 'makeupWaitlists', 'w1'), { status: 'notified', notifiedAt: new Date(0) }));
+    await assertSucceeds(updateDoc(doc(db, 'makeupWaitlists', 'w1'), { status: 'notified', notifiedAt: serverTimestamp() }));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
 describe('코치(김코치) — 계정 쓰기 허용, 서버시크릿은 코치도 차단', () => {
   it('users read/write/create 허용', async () => {
     const db = coach();
@@ -313,7 +346,7 @@ describe('코치(김코치) — 계정 쓰기 허용, 서버시크릿은 코치�
   it('운영 컬렉션 read/write + 신규신청 delete 허용', async () => {
     const db = coach();
     await assertSucceeds(setDoc(doc(db, 'holidays', 'h2'), { date: '2026-07-05' }));
-    await assertSucceeds(setDoc(doc(db, 'makeupRequests', 'm3'), { userName: '홍길동' }));
+    await assertSucceeds(setDoc(doc(db, 'makeupRequests', 'm3'), { studentName: '홍길동', status: 'active' }));
     await assertSucceeds(deleteDoc(doc(db, 'newStudentRegistrations', 'r1')));
   });
 

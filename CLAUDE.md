@@ -495,7 +495,13 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
   - `monthlyStamps`: 본인 도장의 `seenByStudent`만. `exercises`·`studentTerminations`·`freeWorkoutAttendance`·`freeWorkoutRoster`: 코치만.
   - `posts`·`comments`: 작성자만 수정·삭제 표시(완전 삭제는 코치). 수강생은 `author`==본인·`isCoach:false`, 공지·칼럼·상단 고정 불가. 남의 글·댓글은 본인 이름의 좋아요, 글은 `commentCount` ±1만.
   - 운영 ruleset `f5fd6943-23b7-4e9b-a446-8d7105d07ae0`, Rules API 535건·readback·테스트 계정 실측 36건 통과.
-- 남은 과제: `makeupRequests`·`makeupWaitlists`는 맞교환·다음 순번 안내로 수강생 앱이 남의 문서도 써야 해 아직 로그인한 누구나 쓸 수 있다(막으려면 이 처리를 서버로 옮겨야 함). 글의 `commentCount`는 댓글 없이도 ±1 바꿀 수 있다. 본인 메모에 넣은 악성 문구는 규칙으로 못 막으므로 화면에서 막는다(아래).
+- **보강·보강 대기도 제한 (같은 날 후속)**: 조회는 로그인한 사람 전체, 코치는 전부. 서버 함수로 옮기지 않고 **규칙이 상대의 대기 문서를 `get`/`getAfter`로 읽어** 확인한다. 이 쓰기들의 필드·상태를 바꾸면 규칙의 `hasOnly` 목록도 같이 고칠 것.
+  - 본인: 보강 신청·취소·완료(끝난 보강·맞교환한 보강 취소 불가), 대기 신청(`createdAt`은 서버 시각)·취소·거절·수락·대기 유지. 스스로 `notified`로 바꿀 수 없다.
+  - 남의 문서는 네 가지만: ① 맞교환 확정 — 상대가 waiting이고 원래 수업·원하는 칸이 그대로이며 두 보강(고정 id `swap__이름__날짜__교시`)과 상대 대기를 **한 트랜잭션**으로 바꿀 때, ② 그 묶음의 나머지 대기 취소(`cancelReason:'swap-group'` + `swapId` 필수), ③ 다음 순번 `notified`(`notifiedAt` 서버 시각, 수업 시작 전), ④ 1시간 지난 안내 만료·원래 수업이 시작된 대기 취소.
+  - 보강 횟수를 다 쓴 남의 대기 취소는 수강생에게 거부되며(앱은 로그만 남기고 다음 순번으로 진행) 코치 시간표가 정리한다. `useWeeklyData`의 지난 보강 완료는 수강생이면 본인 것만.
+  - 규칙 `started()`의 교시 시작 시각은 `mockData.js` PERIODS의 복제본이다. 교시 시간을 바꾸면 **운영 규칙도 배포**할 것(`src/utils/firestoreRulesPeriods.test.js`가 저장소 불일치를 잡는다).
+  - 운영 ruleset `362b1775-36da-4325-abf4-b3bf767326d9`, Rules API 603건·readback·테스트 계정 실측 24건(실제 맞교환 트랜잭션 포함) 통과. 되돌릴 때 직전은 `f5fd6943-…`.
+- 남은 한계: 앱 밖에서 본인 보강을 직접 만들면 정원·주간 횟수·요일 규칙은 규칙으로 못 막는다(여석이 시트에 있음). 글의 `commentCount`는 댓글 없이도 ±1 바꿀 수 있다. 본인 메모에 넣은 악성 문구는 규칙으로 못 막으므로 화면에서 막는다(아래).
 - **훈련일지 화면의 저장형 스크립트 삽입 차단 (같은 날 후속)**: 수강생 메모·종목명·코멘트·세트 값이 코치 화면(`coach.js` 메모 카드·전체 기록 카드·수강생 칩)과 `records.js`(기록 카드 세트·수정 창·코치 메모 대시보드·메모 보관함)에 이스케이프 없이 그려져, 수강생이 메모에 넣은 코드가 코치 권한으로 실행됐다. 저장된 값은 모두 `escCoach`/`escapeHTML`/`esc`로 감싸고, 인라인 핸들러에는 값을 끼워 넣지 말고 `data-*` 속성 + `this.dataset`으로 넘길 것(HTML 이스케이프만으로는 `onclick` 안의 JS 문자열을 못 막는다). 회귀 `stored-xss.test.js`, 캐시 `20261222-escape`(ui/records/auth/coach/main).
 
 ### 문자·캘린더 서버 함수 잠금 (2026-11-04)
