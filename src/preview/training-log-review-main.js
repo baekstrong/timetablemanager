@@ -37,11 +37,11 @@ async function bootReview() {
         throw new Error(`로컬 검토에서 차단한 요청: ${url}`);
     };
     // CSP already rejects remote origins. Also reject same-origin API requests;
-    // only the source HTML read below is needed by the preview bootstrap.
+    // only the source HTML read below and the timer sounds are needed by the preview.
     window.fetch = (input, init) => {
         const url = new URL(typeof input === 'string' ? input : input.url, location.href);
         const method = init?.method || (typeof input !== 'string' && input.method) || 'GET';
-        if (url.origin !== location.origin || url.pathname !== `${rootPath}index.html` || method.toUpperCase() !== 'GET') return Promise.reject(rejectNetwork(url.href));
+        if (url.origin !== location.origin || !(url.pathname === `${rootPath}index.html` || url.pathname.startsWith(`${rootPath}sounds/`)) || method.toUpperCase() !== 'GET') return Promise.reject(rejectNetwork(url.href));
         return nativeFetch(input, init);
     };
     window.XMLHttpRequest = class { constructor() { rejectNetwork('XMLHttpRequest'); } };
