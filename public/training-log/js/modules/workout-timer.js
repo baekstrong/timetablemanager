@@ -395,9 +395,10 @@ function drawSetButtons(now) {
         const button = document.createElement('button');
         button.type = 'button';
         button.dataset.set = box.children.length;
-        button.innerHTML = `<i></i><span>${box.children.length + 1}세트</span>`;
+        button.innerHTML = `<i>${box.children.length + 1}</i>`;
         box.append(button);
     }
+    box.style.setProperty('--sets', box.children.length); // 많아지면 간격을 줄여 한 줄에 담는다
     [...box.children].forEach((button, index) => {
         button.className = index < session.done ? 'done' : 'now';
         button.setAttribute('aria-pressed', String(index === shownSet(now)));
