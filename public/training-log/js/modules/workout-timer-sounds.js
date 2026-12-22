@@ -44,3 +44,32 @@ export function scheduleAlarm(context, from, soundId) {
     }
     return tones;
 }
+
+// 16비트 모노 WAV
+export function toWav(samples, sampleRate) {
+    const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+    const text = (at, value) => [...value].forEach((char, i) => view.setUint8(at + i, char.charCodeAt(0)));
+    text(0, 'RIFF');
+    view.setUint32(4, 36 + samples.length * 2, true);
+    text(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    text(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+    samples.forEach((value, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, value)) * 32767, true));
+    return view.buffer;
+}
+// 소리를 미리 음원 파일로 만들어 둔다. 재생은 <audio>가 맡는다.
+export async function renderAlarm(soundId) {
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const rate = 44100;
+    const context = new Offline(1, rate * 3.45, rate);
+    scheduleAlarm(context, 0.05, soundId);
+    const buffer = await context.startRendering();
+    return URL.createObjectURL(new Blob([toWav(buffer.getChannelData(0), rate)], { type: 'audio/wav' }));
+}

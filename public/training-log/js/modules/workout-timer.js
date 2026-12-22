@@ -6,7 +6,7 @@ import { renderSets, sanitizeSet } from './sets.js?v=20260925-student-ux';
 import { isRegisteredExercise } from './admin.js?v=20260925-student-ux';
 import { cloneSets, escapeHTML, localDate, setSummary } from './student-workspace-logic.js?v=20260925-student-ux';
 import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, restoreSession, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer-7';
-import { ALARM_SOUNDS, findAlarmSound, scheduleAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-6';
+import { ALARM_SOUNDS, findAlarmSound, renderAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-9';
 
 const TAP_GUARD_MS = 700;           // 단계가 막 바뀐 직후의 탭(더블탭, 휴식 종료 순간 '건너뛰기') 무시
 const AWAKE_LIMIT_MS = 15 * 60_000; // 방치하면 화면 켜짐 유지를 푼다
@@ -15,7 +15,6 @@ const STALE_ALARM_MS = 60_000;      // 한참 지난 휴식은 다시 열었을 
 let session = null;
 let user = null;
 let ticker = null;
-let audio = null;
 let wakeLock = null;
 let wakePending = false;
 let shownPhase = '';
@@ -46,53 +45,57 @@ function rememberRest(exercise, seconds) {
 }
 
 // ── 소리·진동·화면 켜짐 ──
-// 아이폰은 사용자가 누른 순간에만 소리를 열 수 있어 시작·세트 완료 버튼에서 매번 부른다.
-function unlockSound() {
-    try {
-        const Context = window.AudioContext || window.webkitAudioContext;
-        if (!Context) return;
-        if (!audio || audio.state === 'closed') {
-            audio = new Context();
-            audio.onstatechange = () => { if (session) draw(); };
-        }
-        if (audio.state !== 'running') audio.resume?.().catch(() => {});
-    } catch { /* 소리를 못 써도 화면 표시는 남는다 */ }
-}
-// 새로고침·앱 전환 뒤에는 한 번 눌러야 소리가 다시 열린다.
-const soundBlocked = () => Boolean(window.AudioContext || window.webkitAudioContext) && audio?.state !== 'running';
+// 알림음은 음원 파일(<audio>)로 재생한다. 아이폰에서 Web Audio를 휴식 내내 열어 두면 화면 전환·전화·다른 앱
+// 소리에 중간에 끊겨, 정작 울릴 때 소리가 안 날 수 있다. <audio>는 울릴 때만 쓰고 무음 스위치도 따르지 않는다.
 const SOUND_KEY = 'workoutTimerSound_v1';
 const chosenSound = () => findAlarmSound(read(SOUND_KEY)).id;
-let ringing = [];
-let sessionReset = null;
-// 아이폰은 기본값이면 무음 스위치를 따라 소리가 꺼진다. 울리는 동안만 '재생'으로 바꾼다 —
-// 계속 '재생'이면 듣던 음악이 운동 내내 멈출 수 있다.
 const SILENT_KEY = 'workoutTimerSilentRing_v1';
 const canRingInSilent = () => Boolean(navigator.audioSession);
 const ringsInSilent = () => read(SILENT_KEY) !== false;
-function setAudioSession(type) {
-    try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* 지원하지 않는 값이면 기본 동작 */ }
+const soundUrls = {};
+let player = null;
+let unlocked = false; // 이 화면에서 사용자가 누른 순간에 한 번 재생해 두었는가
+let unlocking = false;
+let rendering = null;
+function prepareSounds() {
+    rendering ||= (async () => {
+        for (const id of new Set([chosenSound(), ...ALARM_SOUNDS.map(sound => sound.id)])) soundUrls[id] = await renderAlarm(id);
+    })().catch(() => { rendering = null; }); // 다음에 다시 만든다
 }
+function loadSound() {
+    const url = soundUrls[chosenSound()];
+    if (!url) { prepareSounds(); return false; }
+    player ||= new Audio();
+    if (player.src !== url) player.src = url;
+    // ambient는 무음 스위치를 따르고 듣던 음악과 섞인다.
+    try { if (navigator.audioSession) navigator.audioSession.type = ringsInSilent() ? 'playback' : 'ambient'; } catch { /* 지원하지 않는 값이면 기본 동작 */ }
+    return true;
+}
+// 아이폰은 누른 순간에 한 번 재생한 플레이어만 나중에 스스로 울릴 수 있다. 음소거로 재생했다 바로 멈춘다.
+function unlockSound() {
+    if (unlocked || unlocking || !loadSound()) return;
+    unlocking = true;
+    player.muted = true;
+    player.play().then(() => {
+        unlocked = true;
+        if (unlocking) { player.pause(); player.currentTime = 0; }
+    }).catch(() => {}).finally(() => { unlocking = false; if (session) draw(); });
+}
+// 새로고침·앱 전환 뒤에는 한 번 눌러야 소리가 다시 열린다.
+const soundBlocked = () => !unlocked;
 function stopRinging() {
-    clearTimeout(sessionReset);
-    for (const tone of ringing) { try { tone.stop(); } catch { /* 이미 끝난 소리 */ } }
-    if (ringing.length) setAudioSession('auto');
-    ringing = [];
+    if (player && !unlocking) player.pause();
 }
 function beep() {
-    if (!audio) return;
-    stopRinging();
-    if (ringsInSilent()) setAudioSession('playback');
-    const askedAt = Date.now();
-    const play = () => {
-        // 소리가 막혀 있다가 한참 뒤 다른 버튼에서 풀리면 뒤늦게 울리지 않는다.
-        if (Date.now() - askedAt > 1000) { setAudioSession('auto'); return; }
-        ringing = scheduleAlarm(audio, audio.currentTime + 0.1, chosenSound());
-        sessionReset = setTimeout(stopRinging, 3500);
-    };
-    try {
-        if (audio.state === 'running') play();
-        else audio.resume?.().then(play).catch(() => setAudioSession('auto'));
-    } catch { setAudioSession('auto'); }
+    if (!loadSound()) return;
+    unlocking = false; // 준비용 재생이 진행 중이면 그대로 실제 재생으로 바꾼다
+    player.muted = false;
+    player.currentTime = 0;
+    player.play().then(() => { unlocked = true; }).catch(error => {
+        if (error.name === 'AbortError') return; // 울리는 중에 버튼을 눌러 멈춘 것
+        unlocked = false;
+        if (session) draw();
+    });
 }
 function ring() {
     beep();
@@ -251,8 +254,8 @@ function drawCard() {
         $('workoutTimerCustomWrap').hidden = event.target.value !== 'custom';
         if (event.target.value === 'custom') $('workoutTimerRestCustom').focus();
     });
-    $('workoutTimerSoundPick').addEventListener('change', event => { write(SOUND_KEY, event.target.value); unlockSound(); ring(); });
-    $('workoutTimerSound').addEventListener('click', () => { unlockSound(); ring(); });
+    $('workoutTimerSoundPick').addEventListener('change', event => { write(SOUND_KEY, event.target.value); ring(); });
+    $('workoutTimerSound').addEventListener('click', ring);
     $('workoutTimerStart').addEventListener('click', startWorkoutTimer);
 }
 
@@ -400,6 +403,7 @@ export function mountWorkoutTimer() {
     unmountWorkoutTimer();
     if (!state.currentUser || state.isCoach) return;
     user = state.currentUser;
+    prepareSounds();
     session = restoreSession(read(sessionKey()), localDate());
     // 오래 놔둔 운동은 화면을 덮지 않고 아래 줄로만 알린다.
     if (session && Date.now() - Math.max(session.lastActionAt || 0, session.restEndAt || 0) > AWAKE_LIMIT_MS) session = { ...session, minimized: true };
@@ -410,7 +414,6 @@ export function mountWorkoutTimer() {
 if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible') return;
-        if (session && audio && audio.state !== 'running') unlockSound();
         tick();
     });
     // 아이폰 사파리는 빈 곳을 누르면 click이 생기지 않아 touchend도 함께 듣는다.
