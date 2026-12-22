@@ -114,7 +114,7 @@ function paintStudentList(studentListDiv) {
         html += `
             <div class="w-full mb-4">
                 <div class="flex items-center mb-2">
-                    <span class="text-lg font-bold text-gray-800 bg-gray-100 px-3 py-1 rounded">${initial}</span>
+                    <span class="text-lg font-bold text-gray-800 bg-gray-100 px-3 py-1 rounded">${escCoach(initial)}</span>
                     <span class="text-xs text-gray-500 ml-2">(${students.length}명)</span>
                 </div>
                 <div class="flex flex-wrap gap-2 ml-2">
@@ -125,8 +125,8 @@ function paintStudentList(studentListDiv) {
             if (state.deleteMode) {
                 html += `
                     <span class="student-badge px-3 py-2 rounded-full text-sm font-semibold bg-red-100 text-red-700 border-2 border-red-300 flex items-center gap-1">
-                        ${student}
-                        <button onclick="deleteStudentAccount('${student}')" class="ml-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold leading-none hover:bg-red-700">✕</button>
+                        ${escCoach(student)}
+                        <button data-student="${escCoach(student)}" onclick="deleteStudentAccount(this.dataset.student)" class="ml-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold leading-none hover:bg-red-700">✕</button>
                     </span>
                 `;
             } else {
@@ -134,7 +134,7 @@ function paintStudentList(studentListDiv) {
                     <span
                         data-name="${escHtml(student)}"
                         class="student-badge px-3 py-2 rounded-full text-sm font-semibold ${isSelected ? 'active' : 'bg-gray-200 text-gray-700'}"
-                        onclick="toggleStudent('${student}')"
+                        onclick="toggleStudent(this.dataset.name)"
                     >${escHtml(labelFor(student, isSelected ? '✓ ' : ''))}</span>
                 `;
             }
@@ -1041,13 +1041,13 @@ export async function renderPinnedMemosForCoach(refresh) {
         // But if filtering by exercise and no matches, maybe show nothing?
         // User wants "Send Personal Message" capability.
 
-        html += `<div id="student-section-${studentName}" class="rounded-xl p-4 mb-4 border border-[#EFEFF0]" style="background-color: ${studentColor}20;">
+        html += `<div id="student-section-${escCoach(studentName)}" class="rounded-xl p-4 mb-4 border border-[#EFEFF0]" style="background-color: ${studentColor}20;">
             <div class="flex items-center justify-between border-b border-gray-200 pb-2 mb-3">
                 <h3 class="font-bold text-gray-800 text-lg flex items-center gap-2">
-                    <span class="px-2 py-1 rounded bg-white border border-[#EFEFF0] text-sm">${studentName}</span>
+                    <span class="px-2 py-1 rounded bg-white border border-[#EFEFF0] text-sm">${escCoach(studentName)}</span>
                     <span class="text-sm font-normal text-gray-500">님의 메모 & 메시지</span>
                 </h3>
-                <button onclick="promptPersonalMessage('${studentName}')" class="bg-[#329BE7] text-white text-xs px-3 py-1.5 rounded hover:bg-[#327AB8] font-semibold flex items-center gap-1">
+                <button data-student="${escCoach(studentName)}" onclick="promptPersonalMessage(this.dataset.student)" class="bg-[#329BE7] text-white text-xs px-3 py-1.5 rounded hover:bg-[#327AB8] font-semibold flex items-center gap-1">
                     📩 메시지 보내기
                 </button>
             </div>`;
@@ -1064,13 +1064,13 @@ export async function renderPinnedMemosForCoach(refresh) {
                 html += `
                     <div class="bg-[#329BE71A] rounded-lg p-3 border border-[#329BE7]/20 relative ${memo.done ? 'opacity-50' : ''}">
                         <div class="flex justify-between items-start mb-1">
-                            <span class="font-bold text-[#327AB8] text-sm">${memo.exercise}${memo.done ? ` <span class="ml-1 text-xs font-semibold text-green-700 bg-green-100 px-1.5 py-0.5 rounded">✓ 수강생 완료 ${formatDate(memo.doneAt)}</span>` : ''}</span>
+                            <span class="font-bold text-[#327AB8] text-sm">${escCoach(memo.exercise)}${memo.done ? ` <span class="ml-1 text-xs font-semibold text-green-700 bg-green-100 px-1.5 py-0.5 rounded">✓ 수강생 완료 ${formatDate(memo.doneAt)}</span>` : ''}</span>
                             <div class="flex gap-2">
-                                <button onclick="editCoachMemo('${studentName}', '${memo.id || ''}', \`${(memo.memo || '').replace(/`/g, '\\`')}\`)" class="px-2 py-1 text-xs bg-[#329BE71A] text-[#327AB8] rounded border border-[#329BE7]/30 font-semibold">수정</button>
-                                <button onclick="deleteCoachMemo('${studentName}', '${memo.id || ''}')" class="px-2 py-1 text-xs bg-red-100 text-red-700 rounded border border-red-300 font-semibold">삭제</button>
+                                <button data-student="${escCoach(studentName)}" data-memo-id="${escCoach(memo.id || '')}" data-memo="${escCoach(memo.memo || '')}" onclick="editCoachMemo(this.dataset.student, this.dataset.memoId, this.dataset.memo)" class="px-2 py-1 text-xs bg-[#329BE71A] text-[#327AB8] rounded border border-[#329BE7]/30 font-semibold">수정</button>
+                                <button data-student="${escCoach(studentName)}" data-memo-id="${escCoach(memo.id || '')}" onclick="deleteCoachMemo(this.dataset.student, this.dataset.memoId)" class="px-2 py-1 text-xs bg-red-100 text-red-700 rounded border border-red-300 font-semibold">삭제</button>
                             </div>
                         </div>
-                        <div class="text-gray-800 text-sm whitespace-pre-wrap">${memo.memo}</div>
+                        <div class="text-gray-800 text-sm whitespace-pre-wrap">${escCoach(memo.memo)}</div>
                         <div class="text-xs text-[#329BE7]/60 mt-1 text-right">${formatDate(memo.updatedAt || memo.createdAt)}</div>
                     </div>`;
             });
@@ -1097,29 +1097,29 @@ export async function renderPinnedMemosForCoach(refresh) {
                 const borderColor = isHighlighted ? 'border-yellow-400' : 'border-gray-400';
                 const bgColor = isHighlighted ? 'bg-yellow-50' : 'bg-white';
                 const starBtn = isHighlighted
-                    ? `<button onclick="toggleMemoHighlight('${studentName}', ${originalIdx})" class="text-yellow-400 hover:text-yellow-500 text-lg leading-none" title="중요 해제">★</button>`
-                    : `<button onclick="toggleMemoHighlight('${studentName}', ${originalIdx})" class="text-gray-300 hover:text-yellow-400 text-lg leading-none" title="중요 표시">☆</button>`;
+                    ? `<button data-student="${escCoach(studentName)}" onclick="toggleMemoHighlight(this.dataset.student, ${originalIdx})" class="text-yellow-400 hover:text-yellow-500 text-lg leading-none" title="중요 해제">★</button>`
+                    : `<button data-student="${escCoach(studentName)}" onclick="toggleMemoHighlight(this.dataset.student, ${originalIdx})" class="text-gray-300 hover:text-yellow-400 text-lg leading-none" title="중요 표시">☆</button>`;
                 html += `
                     <div class="${bgColor} rounded-lg p-3 border-l-4 ${borderColor} ${isHighlighted ? 'ring-1 ring-yellow-200' : ''}">
                         <div class="flex justify-between items-start">
                             <div class="flex items-center gap-2 mb-1">
                                 ${starBtn}
-                                <div class="font-bold text-gray-800 text-base">${memo.exercise}</div>
+                                <div class="font-bold text-gray-800 text-base">${escCoach(memo.exercise)}</div>
                                 ${memo.pain ? '<span class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded font-semibold">⚠️ 통증</span>' : ''}
                                 ${isHighlighted ? '<span class="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded font-semibold">중요</span>' : ''}
                             </div>
                         </div>
-                        ${memo.memo ? `<div class="text-gray-700 whitespace-pre-wrap mb-3 text-sm">${memo.memo}</div>` : '<div class="text-gray-400 italic mb-3 text-xs">메모 없음</div>'}
+                        ${memo.memo ? `<div class="text-gray-700 whitespace-pre-wrap mb-3 text-sm">${escCoach(memo.memo)}</div>` : '<div class="text-gray-400 italic mb-3 text-xs">메모 없음</div>'}
 
                         <!-- Coach Comment (Legacy / Reply) -->
                         <div class="pt-2 border-t border-gray-100 bg-gray-50 -mx-3 -mb-3 px-3 py-2 rounded-b">
                             <label class="text-xs font-bold text-gray-500 block mb-1">💬 코멘트</label>
                             <div class="flex gap-2">
-                                <textarea id="coach-comment-${studentName}-${originalIdx}"
+                                <textarea id="coach-comment-${escCoach(studentName)}-${originalIdx}"
                                     class="flex-1 px-2 py-1 text-sm border border-[#EFEFF0] rounded focus:outline-none focus:border-[#329BE7]"
                                     rows="1"
-                                    placeholder="코멘트...">${comment}</textarea>
-                                <button onclick="saveCoachCommentToStudentMemo('${studentName}', ${originalIdx})"
+                                    placeholder="코멘트...">${escCoach(comment)}</textarea>
+                                <button data-student="${escCoach(studentName)}" onclick="saveCoachCommentToStudentMemo(this.dataset.student, ${originalIdx})"
                                     class="bg-gray-600 text-white text-xs px-3 py-1 rounded hover:bg-gray-700 font-semibold h-fit self-end pb-1.5 pt-1.5">
                                     저장
                                 </button>
@@ -1643,10 +1643,10 @@ export async function loadAllRecords() {
                             repsStr = `${normalized.reps.value}${normalized.reps.unit}`;
                         }
 
-                        return `<div class="text-sm text-gray-600">${idx + 1}세트: ${intensityStr} × ${repsStr}</div>`;
+                        return `<div class="text-sm text-gray-600">${idx + 1}세트: ${escCoach(intensityStr)} × ${escCoach(repsStr)}</div>`;
                     }).join('');
                 } else {
-                    setsDisplay = `<p class="text-gray-600">${data.weight}kg × ${data.reps}회 × ${data.sets}세트</p>`;
+                    setsDisplay = `<p class="text-gray-600">${escCoach(data.weight)}kg × ${escCoach(data.reps)}회 × ${escCoach(data.sets)}세트</p>`;
                 }
 
                 const bgColor = getStudentColor(data.userName, state.allStudents);
@@ -1655,7 +1655,7 @@ export async function loadAllRecords() {
                 <div class="bg-white rounded-lg border border-[#EFEFF0] p-5 card-enter" style="background-color: ${bgColor};">
                     <div class="flex items-center justify-between mb-3">
                         <span class="px-3 py-1 rounded-full text-sm font-semibold" style="background-color: ${getStudentBadgeColor(data.userName, state.allStudents)}; color: ${getStudentTextColor(data.userName, state.allStudents)};">
-                            ${data.userName}
+                            ${escCoach(data.userName)}
                         </span>
                         <div class="flex items-center gap-2">
                             ${data.pain ? '<span class="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">⚠️ 통증</span>' : ''}
@@ -1664,9 +1664,9 @@ export async function loadAllRecords() {
                     </div>
                     
                     <div class="mb-3">
-                        <h4 class="font-bold text-lg text-gray-800 mb-1">${data.exercise}</h4>
+                        <h4 class="font-bold text-lg text-gray-800 mb-1">${escCoach(data.exercise)}</h4>
                         ${setsDisplay}
-                        ${data.memo ? `<p class="text-sm text-gray-600 mt-2" style="white-space: pre-wrap;">📝 ${data.memo}</p>` : ''}
+                        ${data.memo ? `<p class="text-sm text-gray-600 mt-2" style="white-space: pre-wrap;">📝 ${escCoach(data.memo)}</p>` : ''}
                         <p class="text-xs text-gray-400 mt-1">${dateTime}</p>
                     </div>
                 </div>

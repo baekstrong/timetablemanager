@@ -2,7 +2,7 @@ import { localDate, escapeHTML } from './student-workspace-logic.js?v=20260925-s
 import { coachChecklistListHTML } from './coach-checklist-card.js?v=20261105-record-coach-checklist';
 import { state, db, firebaseInitialized, persistenceEnabled } from '../state.js';
 import { normalizeSet, renderSets, numericOnly, isFreeformIntensity, sanitizeSet, syncInputValue, moveButtons, swapSets } from './sets.js?v=20260925-student-ux';
-import { renderEditModalContent, generatePinnedMemosHTML, memoItems, memoText, memoListHTML } from '../ui.js?v=20261124-pain-only';
+import { renderEditModalContent, generatePinnedMemosHTML, memoItems, memoText, memoListHTML } from '../ui.js?v=20261222-escape';
 import { isRegisteredExercise, isCustomExercise, clearExerciseSelection } from './admin.js?v=20260925-student-ux';
 import { evaluatePR, pastSetsFrom } from './pr-logic.js';
 import { xpToGrade, gradeRank, recordVolume, GRADES } from './grades.js';
@@ -562,10 +562,10 @@ function renderRecordsList(docs) {
                             repsStr = `${normalized.reps.value}${normalized.reps.unit}`;
                         }
 
-                        return `<div class="text-sm text-gray-600">${idx + 1}세트: ${intensityStr} × ${repsStr}</div>`;
+                        return `<div class="text-sm text-gray-600">${idx + 1}세트: ${escapeHTML(intensityStr)} × ${escapeHTML(repsStr)}</div>`;
                     }).join('');
                 } else {
-                    setsDisplay = `<div class="text-sm text-gray-600">${data.weight}kg × ${data.reps}회 × ${data.sets}세트</div>`;
+                    setsDisplay = `<div class="text-sm text-gray-600">${escapeHTML(data.weight)}kg × ${escapeHTML(data.reps)}회 × ${escapeHTML(data.sets)}세트</div>`;
                 }
 
                 html += `
@@ -585,17 +585,17 @@ function renderRecordsList(docs) {
                         
                         ${data.feedback ? `<div class="student-record-feedback"><strong>코치 피드백</strong><p>${escapeHTML(data.feedback)}</p></div>` : ''}
                         <div class="flex gap-2 mt-2">
-                            <button onclick="moveRecord('${doc.id}', -1)" class="text-xs text-gray-800 bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded">
+                            <button data-id="${escapeHTML(doc.id)}" onclick="moveRecord(this.dataset.id, -1)" class="text-xs text-gray-800 bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded">
                                 ▲
                             </button>
-                            <button onclick="moveRecord('${doc.id}', 1)" class="text-xs text-gray-800 bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded">
+                            <button data-id="${escapeHTML(doc.id)}" onclick="moveRecord(this.dataset.id, 1)" class="text-xs text-gray-800 bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded">
                                 ▼
                             </button>
                             <div class="w-px bg-gray-300 mx-1"></div>
-                            <button onclick="openEditModal('${doc.id}')" class="text-xs text-[#329BE7] hover:text-[#327AB8]">
+                            <button data-id="${escapeHTML(doc.id)}" onclick="openEditModal(this.dataset.id)" class="text-xs text-[#329BE7] hover:text-[#327AB8]">
                                 ✏️ 수정
                             </button>
-                            <button onclick="deleteRecord('${doc.id}')" class="text-xs text-red-600 hover:text-red-800">
+                            <button data-id="${escapeHTML(doc.id)}" onclick="deleteRecord(this.dataset.id)" class="text-xs text-red-600 hover:text-red-800">
                                 🗑️ 삭제
                             </button>
                         </div>
@@ -875,7 +875,7 @@ export function renderEditSets() {
                                 type="text"
                                 inputmode="${isFreeform ? 'text' : 'decimal'}"
                                 id="edit-intensity-value-${index}"
-                                value="${normalized.intensity.value}"
+                                value="${escapeHTML(normalized.intensity.value)}"
                                 placeholder="${isFreeform ? '자유 입력' : '80'}"
                                 oninput="updateEditSetIntensity(${index}, this.value)"
                                 class="intensity-input px-3 py-2 border rounded-lg text-sm"
@@ -902,7 +902,7 @@ export function renderEditSets() {
                                 type="text"
                                 inputmode="numeric"
                                 id="edit-reps-value-${index}"
-                                value="${normalized.reps.value}"
+                                value="${escapeHTML(normalized.reps.value)}"
                                 placeholder="30"
                                 oninput="updateEditSetRepsValue(${index}, this.value)"
                                 class="w-16 px-2 py-2 border rounded-lg text-sm"
@@ -913,7 +913,7 @@ export function renderEditSets() {
                                 type="text"
                                 inputmode="numeric"
                                 id="edit-reps-count-${index}"
-                                value="${normalized.reps.count || ''}"
+                                value="${escapeHTML(normalized.reps.count || '')}"
                                 placeholder="3"
                                 oninput="updateEditSetRepsCount(${index}, this.value)"
                                 class="w-16 px-2 py-2 border rounded-lg text-sm"
@@ -924,7 +924,7 @@ export function renderEditSets() {
                                 type="text"
                                 inputmode="numeric"
                                 id="edit-reps-value-${index}"
-                                value="${normalized.reps.value}"
+                                value="${escapeHTML(normalized.reps.value)}"
                                 placeholder="10"
                                 oninput="updateEditSetRepsValue(${index}, this.value)"
                                 class="intensity-input px-3 py-2 border rounded-lg text-sm"
@@ -1545,15 +1545,15 @@ export async function displayCoachPinnedMemosOnDashboard() {
             if (memos.length > 0) {
                 memosHtml += `
                     <div class="mb-2">
-                        <div class="font-semibold text-sm text-gray-700 mb-1">${userName}</div>
+                        <div class="font-semibold text-sm text-gray-700 mb-1">${escapeHTML(userName)}</div>
                         ${memos.map((memo, idx) => `
                             <div class="bg-white rounded p-2 text-xs text-gray-600 mb-1 border-l-2 border-yellow-400 flex items-start justify-between">
                                 <div class="flex-1">
-                                    <div class="font-semibold text-gray-800 mb-1">🏋️‍♂️ ${memo.exercise || '운동'}</div>
-                                    <div>${memo.memo.substring(0, 50)}${memo.memo.length > 50 ? '...' : ''}</div>
+                                    <div class="font-semibold text-gray-800 mb-1">🏋️‍♂️ ${escapeHTML(memo.exercise || '운동')}</div>
+                                    <div>${escapeHTML(String(memo.memo ?? '').substring(0, 50))}${String(memo.memo ?? '').length > 50 ? '...' : ''}</div>
                                 </div>
                                 <button 
-                                    onclick="deleteCoachMemoFromDashboard('${userName}', ${idx})" 
+                                    data-student="${escapeHTML(userName)}" onclick="deleteCoachMemoFromDashboard(this.dataset.student, ${idx})"
                                     class="ml-2 text-red-600 hover:text-red-800 text-xs">
                                     ✕
                                 </button>
@@ -1781,12 +1781,12 @@ export function openMemoArchiveModal() {
                 <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
                     <div class="flex justify-between items-start mb-2">
                         <div>
-                            <span class="text-base font-bold text-gray-800">${memo.exercise}</span>
+                            <span class="text-base font-bold text-gray-800">${escapeHTML(memo.exercise)}</span>
                             ${memo.pain ? '<span class="text-xs bg-red-100 text-red-700 px-2 py-1 rounded ml-2">⚠️ 통증</span>' : ''}
                         </div>
                         <span class="text-xs text-gray-400">${archivedDate}</span>
                     </div>
-                    ${memo.memo ? `<div class="text-sm text-gray-700 whitespace-pre-wrap mb-3">${memo.memo}</div>` : '<div class="text-sm text-gray-400 italic mb-3">메모 없음</div>'}
+                    ${memo.memo ? `<div class="text-sm text-gray-700 whitespace-pre-wrap mb-3">${escapeHTML(memo.memo)}</div>` : '<div class="text-sm text-gray-400 italic mb-3">메모 없음</div>'}
                     <div class="flex gap-2">
                         <button onclick="restoreArchivedMemo(${idx})" class="text-xs px-3 py-1.5 bg-[#329BE71A] text-[#327AB8] rounded hover:bg-[#329BE7]/20 transition">
                             복원

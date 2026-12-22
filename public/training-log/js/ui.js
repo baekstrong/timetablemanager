@@ -282,7 +282,7 @@ export function renderEditModalContent(data, docId) {
         <div class="space-y-3">
             <div>
                 <label class="block text-sm font-semibold mb-1">날짜 변경</label>
-                <input type="date" id="edit-date" value="${data.date}" 
+                <input type="date" id="edit-date" value="${esc(data.date)}"
                        class="w-full px-3 py-2 border rounded-lg mb-2">
             </div>
             <div>
@@ -313,7 +313,7 @@ export function renderEditModalContent(data, docId) {
                         class="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 py-2 rounded-lg font-semibold">
                     취소
                 </button>
-                <button onclick="saveEdit('${docId}')" type="button"
+                <button data-id="${esc(docId)}" onclick="saveEdit(this.dataset.id)" type="button"
                         class="flex-1 bg-[#329BE7] hover:bg-[#327AB8] text-white py-2 rounded-lg font-semibold">
                     저장
                 </button>
