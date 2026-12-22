@@ -488,7 +488,8 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - `resource == null` 삭제 허용은 다른 기기에서 이미 지운 기록의 재삭제·오프라인 재전송용이다. `records`를 generic signedIn 목록에 다시 넣지 말 것(OR라 잠금이 뚫린다).
 - 운영 배포: ruleset `d84d8ed1-42c3-421b-912f-6026157d6a9b`(이전 `c7fc6f6f-…`에 이 변경만 병합), Rules API 53건·readback 일치·테스트 계정 실측 통과. 저장소와 운영의 다른 차이(휴일·휴강·입학반·FAQ·studentMeta·lockedSlots·studentCountSnapshots 쓰기)는 미배포 그대로.
 - Rules API `:test`에서 없는 문서는 `resource`를 생략하지 말고 `null`로 줄 것(생략하면 Null value error).
-- 남은 과제: `pinnedMemos`·`coachPinnedMemos`·`personalBests`·`oneRMRecords` 등 generic 목록의 나머지는 아직 로그인한 누구나 쓸 수 있다.
+- **메모·1RM·공식 기록도 같은 제한 (같은 날 후속)**: `pinnedMemos`·`archivedMemos`·`coachPinnedMemos`·`oneRMRecords`는 문서 id(이름)의 본인 또는 코치만 쓰고, `userName` 필드가 있으면 문서 id와 같아야 한다. `coachPinnedMemos`는 수강생이 체크리스트 완료·삭제를 하므로 본인 쓰기를 막지 말 것. `personalBests`는 `userName` 본인 또는 코치이며, 생성 때 문서 id 앞부분(`이름__`)도 본인이어야 한다(남의 id 선점으로 등록을 막는 것 방지 — `buildPRDocId` 형식을 바꾸면 규칙도 같이 고칠 것). 조회는 로그인한 사람 전체. 운영 ruleset `308fefe1-2565-4730-bbe5-2b9b26a0d145`, Rules API 202건·readback·테스트 계정 실측 통과.
+- 남은 과제: generic 목록의 보강·홀딩·결석·대기·자율운동·월간 도장·운동 종목·수강 종료 기록과 게시판은 아직 로그인한 누구나 쓸 수 있다(보강·대기는 맞교환·다음 순번 안내로 남의 문서도 써야 해 별도 설계 필요). 본인 메모에 넣은 악성 문구는 규칙으로 못 막으므로 화면에서 이스케이프해야 한다(메모 화면 미점검).
 
 ### 문자·캘린더 서버 함수 잠금 (2026-11-04)
 

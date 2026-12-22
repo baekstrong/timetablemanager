@@ -177,16 +177,35 @@ service cloud.firestore {
       allow delete: if isCoach() || (signedIn() && resource == null) || isSelf(resource.data.userName);
     }
 
+    // 메모·1RM: 문서 id 가 수강생 이름. 쓰기는 그 본인 또는 코치만, 조회는 로그인한 사람 전체(2026-12-22).
+    // userName 필드가 있으면 문서 id 와 같아야 한다(코치 화면이 이 값을 그대로 쓴다).
+    // coachPinnedMemos 도 본인 쓰기 필요 — 수강생이 체크리스트 완료 표시·삭제를 한다.
+    // ⚠️ 이 네 컬렉션과 personalBests 도 아래 generic 목록에 다시 넣지 말 것.
+    function ownNamedDoc(name) {
+      return isCoach() || (isSelf(name) && request.resource.data.get('userName', name) == name);
+    }
+    match /pinnedMemos/{name} { allow read: if signedIn(); allow create, update: if ownNamedDoc(name); allow delete: if isCoach() || isSelf(name); }
+    match /archivedMemos/{name} { allow read: if signedIn(); allow create, update: if ownNamedDoc(name); allow delete: if isCoach() || isSelf(name); }
+    match /coachPinnedMemos/{name} { allow read: if signedIn(); allow create, update: if ownNamedDoc(name); allow delete: if isCoach() || isSelf(name); }
+    match /oneRMRecords/{name} { allow read: if signedIn(); allow create, update: if ownNamedDoc(name); allow delete: if isCoach() || isSelf(name); }
+
+    // 공식 기록(PR): 문서 id = 이름__종목[__중량]. 남의 id 를 먼저 차지해 등록을 막지 못하게 생성 때 id 앞부분도 본인이어야 한다.
+    match /personalBests/{id} {
+      allow read: if signedIn();
+      allow create: if isCoach() || (isSelf(request.resource.data.userName) && isSelf(id.split('__')[0]));
+      allow update: if isCoach() || (isSelf(resource.data.userName) && isSelf(request.resource.data.userName));
+      allow delete: if isCoach() || (signedIn() && resource == null) || isSelf(resource.data.userName);
+    }
+
     // ── 운영 + 훈련일지 컬렉션: 인증 사용자 read/write, 비인증 전면 차단 ──
     // ponytail: 우선 signedIn 으로 개방(락아웃 0 최우선). 소유자 단위 강화는 악용 시 별도 과제.
     // ⚠️ userSecrets/users 는 이 목록에 없어야 함(있으면 OR 시맨틱으로 위 차단이 뚫림).
     match /{collection}/{docId} {
       allow read, write: if signedIn() && collection in [
         'makeupRequests', 'holdingRequests', 'absenceRequests', 'waitlistRequests', 'makeupWaitlists',
-        'coachPinnedMemos', 'pinnedMemos', 'studentTerminations',
-        'personalBests', 'monthlyStamps',
+        'studentTerminations', 'monthlyStamps',
         'freeWorkoutAttendance', 'freeWorkoutRoster',
-        'exercises', 'oneRMRecords', 'archivedMemos'
+        'exercises'
       ];
     }
   }

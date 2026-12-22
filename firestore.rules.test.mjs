@@ -212,6 +212,32 @@ describe('훈련 기록(records) — 쓰기는 본인 또는 코치만', () => {
 });
 
 // ─────────────────────────────────────────────────────────────
+describe('메모·1RM·공식 기록 — 쓰기는 본인 또는 코치만', () => {
+  const other = () => testEnv.authenticatedContext('uid-other', { name: '이학생', isCoach: false }).firestore();
+
+  it.each(['pinnedMemos', 'archivedMemos', 'coachPinnedMemos', 'oneRMRecords'])('%s', async (col) => {
+    await assertSucceeds(setDoc(doc(student(), col, '홍길동'), { memos: [] }));
+    await assertSucceeds(updateDoc(doc(coach(), col, '홍길동'), { memos: ['a'] }));
+    await assertSucceeds(getDoc(doc(other(), col, '홍길동')));
+    await assertFails(setDoc(doc(other(), col, '홍길동'), { memos: [] }));
+    await assertFails(deleteDoc(doc(other(), col, '홍길동')));
+    await assertFails(updateDoc(doc(student(), col, '홍길동'), { userName: '이학생' }));
+    await assertSucceeds(deleteDoc(doc(student(), col, '홍길동')));
+  });
+
+  it('personalBests — 남의 기록 수정·삭제·문서 id 선점 거부', async () => {
+    const id = '홍길동__데드리프트';
+    await assertFails(setDoc(doc(other(), 'personalBests', id), { userName: '이학생' }));
+    await assertSucceeds(setDoc(doc(student(), 'personalBests', id), { userName: '홍길동' }));
+    await assertFails(updateDoc(doc(other(), 'personalBests', id), { note: 'x' }));
+    await assertFails(updateDoc(doc(student(), 'personalBests', id), { userName: '이학생' }));
+    await assertFails(deleteDoc(doc(other(), 'personalBests', id)));
+    await assertSucceeds(updateDoc(doc(coach(), 'personalBests', id), { note: 'x' }));
+    await assertSucceeds(deleteDoc(doc(student(), 'personalBests', id)));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
 describe('코치(김코치) — 계정 쓰기 허용, 서버시크릿은 코치도 차단', () => {
   it('users read/write/create 허용', async () => {
     const db = coach();
