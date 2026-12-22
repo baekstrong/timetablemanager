@@ -1166,4 +1166,4 @@ Codex의 프로젝트 진입 지침은 `AGENTS.md`다. 공통 업무 규칙은 �
 - 진행 중인 종목이 입력칸에 열려 있으면 세트 입력칸과 `기록 저장`을 숨긴다(안 한 세트까지 저장 방지). 다른 종목 기록은 그대로 가능. 빈 세트는 시작할 때 앞 세트 값으로 채운다(`fillBlankSets`).
 - 전체 화면 버튼은 한 번만 만들고 글자만 바꾼다 — 다시 그리면 입력칸 포커스가 빠질 때 탭이 사라진다. 단계가 바뀐 직후 0.7초 탭은 무시한다(더블탭으로 휴식이 건너뛰어지는 것 방지).
 - 한계: 웹앱이라 화면을 끄거나 훈련일지를 벗어나면 알림이 울리지 않을 수 있다(Wake Lock으로 화면 켜짐 유지, 15분 방치 시 해제). 아이폰 무음 모드·음악 재생 중 소리는 실기기 미확인. 1차 제외: 슈퍼세트, 버티기 시간 재기, 화면 꺼짐 푸시, 실제 휴식 시간 기록.
-- 캐시 `20261222-workout-timer`(student-workspace/workout-timer/workout-timer-logic/main·style). 새 Tailwind 클래스 없음.
+- 캐시 `20261222-workout-timer`(student-workspace/workout-timer-logic/style), `20261222-workout-timer-2`(workout-timer/main, 단위 값 이스케이프). 새 Tailwind 클래스 없음.

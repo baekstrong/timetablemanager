@@ -295,7 +295,7 @@ function drawEdit(now) {
     const index = editIndex(session, now);
     const set = session.sets[index];
     edit.dataset.index = index;
-    const field = (name, value, unit, numeric = true) => `<label><input type="text" inputmode="${numeric ? 'decimal' : 'text'}" data-field="${name}" data-index="${index}" value="${escapeHTML(value)}" aria-label="${index + 1}세트 ${unit}"> ${escapeHTML(unit)}</label>`;
+    const field = (name, value, unit, numeric = true) => `<label><input type="text" inputmode="${numeric ? 'decimal' : 'text'}" data-field="${name}" data-index="${index}" value="${escapeHTML(value)}" aria-label="${index + 1}세트 ${escapeHTML(unit)}"> ${escapeHTML(unit)}</label>`;
     const { intensity, reps } = set;
     edit.innerHTML = `<p>${phaseOf(session, now) === 'work' ? `${index + 1}세트` : `방금 한 ${index + 1}세트`} · 다르게 했다면 고쳐주세요</p><div>${
         intensity.unit === '맨몸' ? '<span>맨몸</span>' : field('intensity.value', intensity.value, intensity.unit, intensity.unit === 'kg')
