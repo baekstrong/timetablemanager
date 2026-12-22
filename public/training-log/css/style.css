@@ -451,6 +451,7 @@ body.modal-open {
 #workoutTimerSound { margin-left:auto; min-height:44px; background:none; color:#327AB8; font-size:12px; }
 .workout-timer-start { display:block; width:100%; min-height:50px; border:1px solid #329BE7; border-radius:8px; background:#fff; color:#327AB8; font-weight:700; font-size:14px; }
 #workoutTimerCard .student-help { margin:6px 0 0; }
+.workout-timer-silent { font-size:13px; }
 [id^=workoutTimer][hidden] { display:none!important; }
 body.workout-timer-open { overflow:hidden; }
 body.workout-timer-docked { padding-bottom:150px; }

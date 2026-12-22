@@ -54,26 +54,56 @@ function unlockSound() {
         if (audio.state !== 'running') audio.resume?.().catch(() => {});
     } catch { /* 소리를 못 써도 화면 표시는 남는다 */ }
 }
+// 알람시계식 '삐비비빅' 3번(약 3초). 휴대폰 스피커와 귀가 가장 민감한 2~3kHz 사각파라 작은 스피커에서도 또렷하다.
+export function scheduleAlarm(context, from) {
+    const tones = [];
+    for (let group = 0; group < 3; group++) {
+        for (let beat = 0; beat < 4; beat++) {
+            const at = from + group * 1.05 + beat * 0.16;
+            const tone = context.createOscillator();
+            const gain = context.createGain();
+            tone.type = 'square';
+            tone.frequency.value = 2400;
+            gain.gain.setValueAtTime(0, at);
+            gain.gain.linearRampToValueAtTime(0.9, at + 0.005);
+            gain.gain.setValueAtTime(0.9, at + 0.1);
+            gain.gain.linearRampToValueAtTime(0, at + 0.11);
+            tone.connect(gain).connect(context.destination);
+            tone.start(at);
+            tone.stop(at + 0.12);
+            tones.push(tone);
+        }
+    }
+    return tones;
+}
+let ringing = [];
+let sessionReset = null;
+// 아이폰은 기본값이면 무음 스위치를 따라 소리가 꺼진다. 울리는 동안만 '재생'으로 바꾼다 —
+// 계속 '재생'이면 듣던 음악이 운동 내내 멈출 수 있다.
+const SILENT_KEY = 'workoutTimerSilentRing_v1';
+const canRingInSilent = () => Boolean(navigator.audioSession);
+const ringsInSilent = () => read(SILENT_KEY) !== false;
+function setAudioSession(type) {
+    try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* 지원하지 않는 값이면 기본 동작 */ }
+}
+function stopRinging() {
+    clearTimeout(sessionReset);
+    for (const tone of ringing) { try { tone.stop(); } catch { /* 이미 끝난 소리 */ } }
+    if (ringing.length) setAudioSession('auto');
+    ringing = [];
+}
 function beep() {
     if (!audio) return;
+    stopRinging();
+    if (ringsInSilent()) setAudioSession('playback');
     const play = () => {
-        for (const offset of [0, 0.25, 0.5, 1.1, 1.35, 1.6]) {
-            const at = audio.currentTime + 0.05 + offset;
-            const tone = audio.createOscillator();
-            const gain = audio.createGain();
-            tone.frequency.value = 880;
-            gain.gain.setValueAtTime(0.0001, at);
-            gain.gain.exponentialRampToValueAtTime(0.6, at + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.18);
-            tone.connect(gain).connect(audio.destination);
-            tone.start(at);
-            tone.stop(at + 0.2);
-        }
+        ringing = scheduleAlarm(audio, audio.currentTime + 0.1);
+        sessionReset = setTimeout(stopRinging, 3500);
     };
     try {
         if (audio.state === 'running') play();
-        else audio.resume?.().then(play).catch(() => {});
-    } catch { /* 위와 같음 */ }
+        else audio.resume?.().then(play).catch(() => setAudioSession('auto'));
+    } catch { setAudioSession('auto'); }
 }
 function ring() {
     beep();
@@ -119,6 +149,7 @@ function endSession() {
     clearInterval(ticker);
     ticker = null;
     letSleep();
+    stopRinging();
     setSession(null);
 }
 
@@ -140,6 +171,7 @@ export function startWorkoutTimer() {
 function onMainButton() {
     const now = Date.now();
     if (!session || saving || now - phaseChangedAt < TAP_GUARD_MS) return;
+    stopRinging();
     unlockSound();
     const phase = phaseOf(session, now);
     if (phase === 'finished') { saveSets(session.sets.length); return; }
@@ -220,7 +252,9 @@ function drawCard() {
             <button type="button" id="workoutTimerSound">소리 듣기</button>
         </div>
         <button type="button" class="workout-timer-start" id="workoutTimerStart">타이머로 운동 시작</button>
-        <p class="student-help">휴식 알림은 이 화면을 켜 둔 동안 울려요. 무음 모드에서는 소리가 안 날 수 있어요.</p>`;
+        ${canRingInSilent() ? `<label class="student-pain-label workout-timer-silent"><input type="checkbox" id="workoutTimerSilent" ${ringsInSilent() ? 'checked' : ''}> 무음 모드에서도 울리기</label>` : ''}
+        <p class="student-help">휴식 알림은 이 화면을 켜 둔 동안 울려요.${canRingInSilent() ? ' 음악을 들을 때 알림에 음악이 멈추면 무음 모드 울리기를 꺼주세요.' : ''}</p>`;
+    $('workoutTimerSilent')?.addEventListener('change', event => write(SILENT_KEY, event.target.checked));
     $('workoutTimerRest').addEventListener('change', event => {
         $('workoutTimerCustomWrap').hidden = event.target.value !== 'custom';
         if (event.target.value === 'custom') $('workoutTimerRestCustom').focus();
