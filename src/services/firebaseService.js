@@ -311,7 +311,10 @@ export const createHoldingRequest = async (studentName, startDate, endDate, hold
         });
 
         console.log('홀딩 신청 생성 완료:', result.id);
-        return result;
+        // 서버에 실제로 도착한 시각. 연결이 끊긴 채 누른 신청은 한참 뒤에 전송되고 기기 시계도
+        // 틀릴 수 있어, 수강생 화면이 이 값으로 마감을 다시 본다. 못 읽으면 기기 시각으로 판정한다.
+        const saved = await getDoc(doc(db, 'holdingRequests', result.id)).catch(() => null);
+        return { ...result, createdAt: saved?.data()?.createdAt?.toDate?.() || null };
     });
 };
 

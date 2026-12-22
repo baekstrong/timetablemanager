@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { classLabel, classTime, classStartMs, periodClassLabel, CLASS_LABELS, classStatusLabel, nextStudentClass, sourceUnavailableReason } from './studentClassModel';
 import { canKeepAfterOriginal, canConvertWaitToMakeup, getNotificationDeadline } from '../../utils/makeupWaitlist';
 import { ScheduleStatusBadge } from './ScheduleCell';
+import { holdingEntryState } from '../../utils/holdingEligibility';
 import ReviewModal from '../../features/today/ReviewModal';
 import { courseNoticeSession } from '../../utils/courseNoticeSession';
 import { groupWaits, MAX_WAIT_TARGETS } from '../../utils/makeupSwap';
@@ -52,7 +53,7 @@ export default function StudentClassView({
         {offers.map(entry => {
             const deadline = getNotificationDeadline(entry);
             return <button type="button" className="student-class-offer" key={entry.id} disabled={readOnly || Boolean(requestUnavailableReason)} onClick={() => onWaitlist(entry)}>
-                <span><strong>기다리던 자리가 났어요</strong><small>{classLabel(entry)} · {deadline?.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}까지 수락</small></span><span aria-hidden="true">›</span>
+                <span><strong>기다리던 자리가 났어요</strong><small>{classLabel(entry)} · {deadline?.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' })}까지 수락</small></span><span aria-hidden="true">›</span>
             </button>;
         })}
         {/* 내가 받아줄 수 있는 맞교환 요청 (2026-11-12) — 현황판이 아래에 있어 놓치기 쉬워 위에 한 줄로 */}
@@ -81,6 +82,7 @@ export default function StudentClassView({
                 {focus.length ? focus.map(session => {
                     const past = classStartMs(session) <= now.getTime();
                     const unavailable = requestUnavailableReason || sourceUnavailableReason(session, { now, quotaUsed, quotaLimit, waits });
+                    const holdingEntry = holdingEntryState(session.date, session.period, now);
                     const swapped = session.type === 'makeup' && Boolean(session.makeup?.swapWith);
                     const canCancel = session.type === 'makeup' && !swapped && classStartMs(session) - now.getTime() > 60 * 60 * 1000;
                     return <div className="student-class-session" key={`${session.date}-${session.period}`}>
@@ -94,7 +96,7 @@ export default function StudentClassView({
                         {session.type === 'freeWorkoutAttendance' && <p className="student-class-help">자율운동 출석 기록이에요.</p>}
                         {!past && ['regular', 'holiday', 'makeup'].includes(session.type) && <>
                             {session.type !== 'makeup' && unavailable && <p className="student-class-help">{unavailable}</p>}
-                            <div className="student-class-actions">{session.type === 'makeup' ? <button type="button" className="student-class-button primary" disabled={readOnly || !canCancel || Boolean(requestUnavailableReason)} onClick={() => onCancelMakeup(session.makeup.id)}>보강 취소</button> : <button type="button" className="student-class-button primary" disabled={readOnly || Boolean(unavailable)} onClick={() => onMakeup(session)}>다른 시간으로 옮기기</button>}{session.type !== 'holiday' && <button type="button" className="student-class-button" onClick={() => onNavigate?.('holding', session.date)}>홀딩·결석</button>}</div>
+                            <div className="student-class-actions">{session.type === 'makeup' ? <button type="button" className="student-class-button primary" disabled={readOnly || !canCancel || Boolean(requestUnavailableReason)} onClick={() => onCancelMakeup(session.makeup.id)}>보강 취소</button> : <button type="button" className="student-class-button primary" disabled={readOnly || Boolean(unavailable)} onClick={() => onMakeup(session)}>다른 시간으로 옮기기</button>}{session.type !== 'holiday' && <button type="button" className="student-class-button" disabled={holdingEntry.disabled} onClick={() => onNavigate?.('holding', session.date)}>{holdingEntry.label}</button>}</div>
                             {session.type === 'makeup' && !canCancel && <p className="student-class-help">{swapped ? '맞교환한 수업은 취소할 수 없어요.' : '보강 수업 시작 1시간 전까지 취소할 수 있어요.'}</p>}
                         </>}
                         {past && <p className="student-class-help">이미 시작했거나 지난 수업이에요.</p>}

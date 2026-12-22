@@ -614,6 +614,8 @@
     font-weight: 700;
 }
 
+.holding-deadline-notice { margin: 8px 0 0; font-size: 14px; color: var(--error); }
+
 .selected-info .submit-button {
     margin-top: 16px;
     width: 100%;

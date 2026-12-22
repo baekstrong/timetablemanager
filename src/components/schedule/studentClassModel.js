@@ -1,3 +1,4 @@
+import { classStartAt } from '../../utils/classStart';
 import { scheduleOnDate } from '../../utils/contractChange';
 import { DAYS, PERIODS } from '../../data/mockData';
 import { MAX_WAIT_TARGETS } from '../../utils/makeupSwap';
@@ -61,11 +62,7 @@ export function studentWeekDays(weekDates, offset = 0, now = new Date()) {
 }
 
 export function classStartMs(session) {
-    const period = PERIODS.find(item => item.id === Number(session?.period));
-    if (!period || !studentDateISO(session?.date)) return NaN;
-    const date = new Date(`${session.date}T00:00:00`);
-    date.setHours(period.startHour, period.startMinute, 0, 0);
-    return date.getTime();
+    return classStartAt(session?.date, session?.period)?.getTime() ?? NaN;
 }
 
 export function classTime(session) {

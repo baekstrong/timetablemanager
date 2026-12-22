@@ -1,4 +1,4 @@
-import { PERIODS } from '../data/mockData';
+import { classStartAt } from './classStart';
 
 export const parseHoldingDate = value => {
     if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : new Date(value.getFullYear(), value.getMonth(), value.getDate());
@@ -46,10 +46,15 @@ export const getHoldingClass = (date, studentData, makeups = []) => {
 
 export const isBeforeHoldingDeadline = (date, periodId, minutes, now = new Date()) => {
     const day = parseHoldingDate(date);
-    const period = PERIODS.find(item => item.id === Number(periodId));
-    if (!day || !period) return false;
-    day.setHours(period.startHour, period.startMinute, 0, 0);
-    return now.getTime() < day.getTime() - minutes * 60_000;
+    const start = day && classStartAt(holdingDateISO(day), periodId);
+    return !!start && now.getTime() < start.getTime() - minutes * 60_000;
+};
+
+// 내 수업 카드의 '홀딩·결석' 버튼: 홀딩(2시간 전)이 끝나도 결석(10분 전)은 남아 있다.
+export const holdingEntryState = (date, periodId, now = new Date()) => {
+    if (isBeforeHoldingDeadline(date, periodId, 120, now)) return { disabled: false, label: '홀딩·결석' };
+    if (isBeforeHoldingDeadline(date, periodId, 10, now)) return { disabled: false, label: '결석 신청 (홀딩 마감)' };
+    return { disabled: true, label: '홀딩·결석 마감' };
 };
 
 // 달력·문맥 날짜 버튼·최종 제출이 같은 규칙을 사용하며 마감은 호출할 때마다 계산한다.

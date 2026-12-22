@@ -1,4 +1,5 @@
 import { PERIODS } from '../data/mockData';
+import { classStartAt } from './classStart';
 import { getStudentField, parseHoldingStatus } from '../services/googleSheetsService';
 
 /**
@@ -114,11 +115,7 @@ export function weekDateToISO(mmdd, referenceDate = new Date()) {
  * Returns null if periodId is not found.
  */
 export function getClassDateTime(dateStr, periodId) {
-    const periodInfo = PERIODS.find(p => p.id === periodId);
-    if (!periodInfo) return null;
-    const classDate = new Date(dateStr + 'T00:00:00');
-    classDate.setHours(periodInfo.startHour, periodInfo.startMinute, 0, 0);
-    return classDate;
+    return classStartAt(dateStr, periodId);
 }
 
 /** Check if a class has started or is within `minutesBefore` minutes of starting. */

@@ -63,6 +63,15 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
     const [calendarYear, setCalendarYear] = useState(() => (validContextDate || new Date()).getFullYear());
     const [calendarMonth, setCalendarMonth] = useState(() => (validContextDate || new Date()).getMonth());
 
+    // 화면을 열어 둔 채 마감이 지나도 버튼이 바로 비활성화되도록 시각만 다시 그린다.
+    const [, setClockTick] = useState(0);
+    useEffect(() => {
+        const tick = () => setClockTick(value => value + 1);
+        const timer = setInterval(tick, 15_000);
+        document.addEventListener('visibilitychange', tick);
+        return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+    }, []);
+
     // 수강 기간 파싱 (보강으로 연장된 실질적 종료일 반영)
     const membershipPeriod = useMemo(() => {
         if (!studentData) return { start: null, end: null };
@@ -366,6 +375,11 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
         return null;
     };
 
+    // 선택해 둔 날짜가 마감되면 신청 버튼과 확정 버튼을 함께 막는다.
+    const selectedDatesError = selectedDates.map(value => getDateRequestError(parseHoldingDate(value))).find(Boolean) || '';
+    const contextDateError = validContextDate && requestDataState === 'ready' && !isLoading && !selectedDates.includes(initialDate)
+        ? getDateRequestError(validContextDate) : null;
+
     const handleDateClick = date => {
         if (!date || isSubmitting) return;
         const dateStr = formatLocalDate(date);
@@ -415,6 +429,13 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
 
                 const createdHolding = await createHoldingRequest(user.username, startDate, endDate, sortedDates);
                 createdHoldingId = createdHolding?.id || null;
+
+                // 연결이 끊긴 채 누른 신청은 마감 뒤에야 서버에 도착할 수 있다. 도착 시각으로 다시 보고
+                // 늦었으면 시트에 쓰기 전에 멈춘다(아래 catch가 방금 만든 신청을 취소). 1분은 전송 여유.
+                const arrivedAt = new Date((createdHolding?.createdAt || new Date()).getTime() - 60_000);
+                if (sortedDates.some(value => !isBeforeHoldingDeadline(value, getClassPeriod(parseHoldingDate(value)), 120, arrivedAt))) {
+                    throw new Error('신청이 마감 시간(수업 시작 2시간 전)이 지나 도착해 처리되지 않았습니다.');
+                }
 
                 // 보강 날짜를 홀딩한 횟수 계산 (비정규 요일의 보강)
                 const dayMap = { 1: '월', 2: '화', 3: '수', 4: '목', 5: '금' };
@@ -589,9 +610,10 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
             {readOnly && <p className="holding-readonly-notice">조회 전용 · 날짜 선택과 신청 내용 확인만 가능합니다.</p>}
             {validContextDate && (
                 <div className="student-account-actions">
-                    <button type="button" disabled={isSubmitting || isLoading || requestDataState !== 'ready' || selectedDates.includes(initialDate)} onClick={() => handleDateClick(validContextDate)}>
-                        {`${validContextDate.getMonth() + 1}월 ${validContextDate.getDate()}일 수업 ${selectedDates.includes(initialDate) ? '선택됨' : '선택하기'}`}
+                    <button type="button" disabled={isSubmitting || isLoading || requestDataState !== 'ready' || selectedDates.includes(initialDate) || Boolean(contextDateError)} onClick={() => handleDateClick(validContextDate)}>
+                        {`${validContextDate.getMonth() + 1}월 ${validContextDate.getDate()}일 수업 ${selectedDates.includes(initialDate) ? '선택됨' : contextDateError ? '선택 불가' : '선택하기'}`}
                     </button>
+                    {contextDateError && <p className="holding-deadline-notice" role="status">{contextDateError}</p>}
                 </div>
             )}
 
@@ -943,13 +965,14 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                         <button
                             onClick={() => setShowConfirmation(true)}
                             className="submit-button"
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || Boolean(selectedDatesError)}
                         >
                             <span>{isSubmitting ? '신청 중...' : (requestType === 'holding' ? '홀딩 신청하기' : '결석 신청하기')}</span>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                             </svg>
                         </button>
+                        {selectedDatesError && !isSubmitting && <p className="holding-deadline-notice" role="alert">{selectedDatesError}</p>}
                     </div>
                 )}
             </div>
@@ -961,7 +984,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                     : '선택한 수업의 결석을 알립니다. 수업 횟수는 차감되며 수강 기간은 연장되지 않습니다.'}</p>
                 <div className="holding-confirm-actions">
                     <button type="button" disabled={isSubmitting} onClick={() => setShowConfirmation(false)}>다시 선택</button>
-                    <button type="button" disabled={readOnly || isSubmitting} onClick={() => { setShowConfirmation(false); void handleSubmit(); }}>{readOnly ? '조회 전용 · 신청 불가' : isSubmitting ? '신청 중…' : '신청 확정'}</button>
+                    <button type="button" disabled={readOnly || isSubmitting || Boolean(selectedDatesError)} onClick={() => { setShowConfirmation(false); void handleSubmit(); }}>{readOnly ? '조회 전용 · 신청 불가' : isSubmitting ? '신청 중…' : '신청 확정'}</button>
                 </div>
             </ReviewModal>}
 

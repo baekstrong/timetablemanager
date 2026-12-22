@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getHoldingClass, getHoldingExtensionClasses, pruneHoldingExtensions, visibleHoldingExtensions, getHoldingRegistration, getHoldingRequestDateError, isBeforeHoldingDeadline, parseHoldingDate } from './holdingEligibility';
+import { holdingEntryState, getHoldingClass, getHoldingExtensionClasses, pruneHoldingExtensions, visibleHoldingExtensions, getHoldingRegistration, getHoldingRequestDateError, isBeforeHoldingDeadline, parseHoldingDate } from './holdingEligibility';
 import { validateHoldingDates } from './holdingDates';
 
 const date = value => new Date(`${value}T00:00:00`);
@@ -111,5 +111,14 @@ describe('연장 홀딩일은 선택에 따라 하나씩 열린다', () => {
     it('선택을 풀면 뒤의 연장일도 같이 빠진다', () => {
         expect(pruneHoldingExtensions(ext, ['2026-11-11', '2026-11-13'])).toEqual([]);
         expect(pruneHoldingExtensions(ext, ['2026-11-09', '2026-11-13'])).toEqual(['2026-11-09']);
+    });
+});
+
+describe('내 수업 카드의 홀딩·결석 버튼', () => {
+    const at = time => holdingEntryState('2026-12-21', 5, new Date(`2026-12-21T${time}`));
+    it('2시간 전부터 홀딩 마감, 10분 전부터 비활성화', () => {
+        expect(at('17:49:59')).toEqual({ disabled: false, label: '홀딩·결석' });
+        expect(at('17:50:00')).toEqual({ disabled: false, label: '결석 신청 (홀딩 마감)' });
+        expect(at('19:40:00').disabled).toBe(true);
     });
 });
