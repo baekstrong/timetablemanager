@@ -1,0 +1,380 @@
+// 운동 타이머·세트 카운터 화면 (수강생 훈련일지).
+// 세트 진행은 자체 세션(localStorage)에 두고, 끝날 때만 기존 입력칸에 채워 addRecord()로 저장한다
+// → 신기록·훈련량·오프라인 저장·실패 복구가 전부 기존 경로 그대로 적용된다.
+import { state } from '../state.js';
+import { renderSets, sanitizeSet } from './sets.js?v=20260925-student-ux';
+import { isRegisteredExercise } from './admin.js?v=20260925-student-ux';
+import { cloneSets, escapeHTML, localDate, setSummary } from './student-workspace-logic.js?v=20260925-student-ux';
+import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, clampRest, completeSet, createSession, editIndex, fillBlankSets, formatClock, formatRest, phaseOf, restoreSession, shouldAlarm, skipRest, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer';
+
+const TAP_GUARD_MS = 700;           // 단계가 막 바뀐 직후의 탭(더블탭, 휴식 종료 순간 '건너뛰기') 무시
+const AWAKE_LIMIT_MS = 15 * 60_000; // 방치하면 화면 켜짐 유지를 푼다
+const STALE_ALARM_MS = 60_000;      // 한참 지난 휴식은 다시 열었을 때 뒤늦게 울리지 않는다
+
+let session = null;
+let user = null;
+let ticker = null;
+let audio = null;
+let wakeLock = null;
+let wakePending = false;
+let shownPhase = '';
+let phaseChangedAt = 0;
+let saving = false;
+
+const $ = id => document.getElementById(id);
+const sessionKey = () => `workoutTimer_v1_${user}`;
+const restKey = () => `workoutTimerRest_v1_${user}`;
+function read(key) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+}
+function write(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 보관 실패해도 이 화면의 타이머는 계속 돈다 */ }
+}
+const isUsable = set => (set.intensity.unit === '맨몸' || set.intensity.value) && set.reps.value;
+const selectedExercise = () => ($('exercise')?.readOnly ? $('exercise').value.trim() : '');
+const writingDate = () => state.studentWriteDate || localDate();
+const isOnForm = () => Boolean(session && selectedExercise() === session.exercise && writingDate() === session.date);
+
+function savedRest(exercise) {
+    const saved = read(restKey());
+    return clampRest(saved?.map?.[exercise] ?? saved?.last ?? DEFAULT_REST);
+}
+function rememberRest(exercise, seconds) {
+    const saved = read(restKey());
+    write(restKey(), { map: { ...saved?.map, ...(exercise ? { [exercise]: seconds } : {}) }, last: seconds });
+}
+
+// ── 소리·진동·화면 켜짐 ──
+// 아이폰은 사용자가 누른 순간에만 소리를 열 수 있어 시작·세트 완료 버튼에서 매번 부른다.
+function unlockSound() {
+    try {
+        const Context = window.AudioContext || window.webkitAudioContext;
+        if (!Context) return;
+        if (!audio || audio.state === 'closed') audio = new Context();
+        if (audio.state !== 'running') audio.resume?.().catch(() => {});
+    } catch { /* 소리를 못 써도 화면 표시는 남는다 */ }
+}
+function beep() {
+    if (!audio) return;
+    const play = () => {
+        for (const offset of [0, 0.25, 0.5, 1.1, 1.35, 1.6]) {
+            const at = audio.currentTime + 0.05 + offset;
+            const tone = audio.createOscillator();
+            const gain = audio.createGain();
+            tone.frequency.value = 880;
+            gain.gain.setValueAtTime(0.0001, at);
+            gain.gain.exponentialRampToValueAtTime(0.6, at + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.18);
+            tone.connect(gain).connect(audio.destination);
+            tone.start(at);
+            tone.stop(at + 0.2);
+        }
+    };
+    try {
+        if (audio.state === 'running') play();
+        else audio.resume?.().then(play).catch(() => {});
+    } catch { /* 위와 같음 */ }
+}
+function ring() {
+    beep();
+    navigator.vibrate?.([300, 150, 300, 150, 500]);
+}
+async function keepAwake() {
+    if (wakeLock || wakePending || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    wakePending = true;
+    try {
+        const lock = await navigator.wakeLock.request('screen');
+        if (!session) { lock.release().catch(() => {}); return; }
+        wakeLock = lock;
+        lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+    } catch { /* 저전력 모드 등에서 거부될 수 있다 */ } finally { wakePending = false; }
+}
+function letSleep() {
+    wakeLock?.release().catch(() => {});
+    wakeLock = null;
+}
+
+// ── 세션 ──
+function setSession(next) {
+    session = next;
+    if (session) write(sessionKey(), session);
+    else localStorage.removeItem(sessionKey());
+    draw();
+}
+function tick() {
+    if (!session) return;
+    const now = Date.now();
+    if (shouldAlarm(session, now)) {
+        if (now - session.restEndAt < STALE_ALARM_MS) ring();
+        setSession({ ...session, alarmed: true });
+    } else drawClock(now);
+    if (now - Math.max(session.lastActionAt, session.restEndAt || 0) > AWAKE_LIMIT_MS) letSleep();
+    else keepAwake();
+}
+function startTicking() {
+    clearInterval(ticker);
+    ticker = setInterval(tick, 250);
+}
+function endSession() {
+    clearInterval(ticker);
+    ticker = null;
+    letSleep();
+    setSession(null);
+}
+
+export function startWorkoutTimer() {
+    if (session) { setSession({ ...session, minimized: false }); return; }
+    const exercise = selectedExercise();
+    if (!exercise || !isRegisteredExercise(exercise)) { alert('운동 종목을 검색해서 먼저 선택해주세요.'); return; }
+    const sets = cloneSets(fillBlankSets(state.currentSets.map(sanitizeSet)).filter(isUsable));
+    if (!sets.length) { alert('강도와 횟수를 1세트 이상 입력해주세요.'); return; }
+    const restSec = readRestInput();
+    rememberRest(exercise, restSec);
+    unlockSound();
+    window.saveStudentDraft?.();
+    phaseChangedAt = Date.now();
+    setSession(createSession({ date: writingDate(), exercise, sets, restSec }, Date.now()));
+    startTicking();
+    keepAwake();
+}
+function onMainButton() {
+    const now = Date.now();
+    if (!session || saving || now - phaseChangedAt < TAP_GUARD_MS) return;
+    unlockSound();
+    const phase = phaseOf(session, now);
+    if (phase === 'finished') { saveSets(session.sets.length); return; }
+    if (phase === 'rest') { setSession(skipRest(session, now)); return; }
+    // 직전 휴식 종료를 tick이 아직 처리하지 않았으면 버튼은 '건너뛰기'로 보였을 수 있다.
+    if (shownPhase !== 'work') { draw(); return; }
+    setSession(completeSet(session, now));
+    if (session.done >= session.sets.length) saveSets(session.sets.length);
+}
+// 완료한 세트만 기존 입력칸에 채우고 평소의 '기록 저장'을 그대로 실행한다.
+async function saveSets(count) {
+    if (saving || !session || !count) return;
+    saving = true;
+    const target = session;
+    const targetUser = user;
+    try {
+        setSession({ ...target, minimized: true });
+        window.startStudentRecord?.(target.date, target.exercise);
+        state.currentSets = cloneSets(target.sets.slice(0, count));
+        renderSets();
+        await window.addRecord();
+    } finally {
+        saving = false;
+        // 저장되면 completeStudentRecord → finishWorkoutTimer가 세션을 지운다. 남아 있으면 실패한 것.
+        if (session && user === targetUser) setSession({ ...session, minimized: false });
+    }
+}
+// 기록이 실제로 저장된 뒤 student-workspace가 부른다.
+export function finishWorkoutTimer(date, exercise) {
+    if (session && session.date === date && session.exercise === exercise) endSession();
+}
+function stopWithoutSaving() {
+    if (!session || saving) return;
+    if (!confirm(session.done ? `완료한 ${session.done}세트를 기록하지 않고 끝낼까요?` : '타이머를 끝낼까요?')) return;
+    // 타이머에서 고친 값은 입력칸으로 돌려준다.
+    const restore = isOnForm() ? cloneSets(session.sets) : null;
+    endSession();
+    if (restore) { state.currentSets = restore; renderSets(); window.saveStudentDraft?.(); }
+}
+function savePartial() {
+    if (!session?.done || saving) return;
+    if (confirm(`완료한 ${session.done}세트만 기록할까요?`)) saveSets(session.done);
+}
+
+// ── 입력칸 아래 시작 카드 ──
+function readRestInput() {
+    const select = $('workoutTimerRest');
+    return clampRest(select?.value === 'custom' ? $('workoutTimerRestCustom').value : select?.value);
+}
+function drawCard() {
+    const saveButton = $('addRecordBtn');
+    if (!saveButton || state.isCoach) return;
+    let card = $('workoutTimerCard');
+    if (!card) {
+        card = document.createElement('div');
+        card.id = 'workoutTimerCard';
+        saveButton.before(card);
+    }
+    // 타이머로 진행 중인 종목은 입력칸과 저장 버튼을 숨긴다 — 하지 않은 세트까지 저장되는 것을 막는다.
+    const running = isOnForm();
+    $('setsContainer').style.display = running ? 'none' : '';
+    saveButton.style.display = running ? 'none' : '';
+    if (session) {
+        card.innerHTML = running
+            ? '<button type="button" class="workout-timer-start" id="workoutTimerStart">진행 중인 타이머 열기</button>'
+            : `<p class="student-help">${escapeHTML(session.exercise)} 타이머가 진행 중이에요.</p>`;
+        $('workoutTimerStart')?.addEventListener('click', startWorkoutTimer);
+        return;
+    }
+    if (writingDate() !== localDate()) { card.innerHTML = ''; return; } // 지난 날짜 기록에는 타이머가 필요 없다
+    const rest = savedRest(selectedExercise());
+    const custom = !REST_PRESETS.includes(rest);
+    card.innerHTML = `
+        <div class="workout-timer-rest">
+            <label for="workoutTimerRest">세트 사이 휴식</label>
+            <select id="workoutTimerRest">${REST_PRESETS.map(seconds => `<option value="${seconds}" ${seconds === rest ? 'selected' : ''}>${formatRest(seconds)}</option>`).join('')}<option value="custom" ${custom ? 'selected' : ''}>직접 입력</option></select>
+            <span id="workoutTimerCustomWrap" ${custom ? '' : 'hidden'}><input id="workoutTimerRestCustom" type="number" inputmode="numeric" min="${MIN_REST}" max="${MAX_REST}" value="${rest}" aria-label="휴식 시간(초)"> 초</span>
+            <button type="button" id="workoutTimerSound">소리 듣기</button>
+        </div>
+        <button type="button" class="workout-timer-start" id="workoutTimerStart">타이머로 운동 시작</button>
+        <p class="student-help">휴식 알림은 이 화면을 켜 둔 동안 울려요. 무음 모드에서는 소리가 안 날 수 있어요.</p>`;
+    $('workoutTimerRest').addEventListener('change', event => {
+        $('workoutTimerCustomWrap').hidden = event.target.value !== 'custom';
+        if (event.target.value === 'custom') $('workoutTimerRestCustom').focus();
+    });
+    $('workoutTimerSound').addEventListener('click', () => { unlockSound(); ring(); });
+    $('workoutTimerStart').addEventListener('click', startWorkoutTimer);
+}
+
+// ── 전체 화면 / 접은 줄 ──
+// 버튼은 한 번만 만들고 글자만 바꾼다. 다시 그리면 입력칸 포커스가 빠지는 순간의 탭이 사라진다.
+function ensurePanel() {
+    if ($('workoutTimerPanel')) return;
+    const panel = document.createElement('div');
+    panel.id = 'workoutTimerPanel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-labelledby', 'workoutTimerTitle');
+    panel.innerHTML = `
+        <div class="workout-timer-body">
+            <header><h2 id="workoutTimerTitle"></h2><button type="button" id="workoutTimerMinimize">접기</button></header>
+            <p id="workoutTimerProgress"></p>
+            <div id="workoutTimerDots" aria-hidden="true"></div>
+            <div class="workout-timer-main">
+                <p id="workoutTimerLabel" role="status"></p>
+                <p id="workoutTimerBig"></p>
+                <p id="workoutTimerNext"></p>
+                <div id="workoutTimerAdjust"><button type="button" data-delta="-15">−15초</button><button type="button" data-delta="15">+15초</button></div>
+            </div>
+            <div id="workoutTimerEdit"></div>
+            <button type="button" id="workoutTimerUndo">방금 세트 취소</button>
+        </div>
+        <footer>
+            <button type="button" id="workoutTimerMain"></button>
+            <div><button type="button" id="workoutTimerStop">기록 없이 끝내기</button><button type="button" id="workoutTimerPartial">여기까지 저장</button></div>
+        </footer>`;
+    const bar = document.createElement('button');
+    bar.type = 'button';
+    bar.id = 'workoutTimerBar';
+    document.body.append(panel, bar);
+
+    bar.addEventListener('click', () => { unlockSound(); if (session) setSession({ ...session, minimized: false }); });
+    $('workoutTimerMinimize').addEventListener('click', () => { if (session) setSession({ ...session, minimized: true }); });
+    $('workoutTimerMain').addEventListener('click', onMainButton);
+    $('workoutTimerUndo').addEventListener('click', () => { if (session && !saving) setSession(undoSet(session, Date.now())); });
+    $('workoutTimerStop').addEventListener('click', stopWithoutSaving);
+    $('workoutTimerPartial').addEventListener('click', savePartial);
+    $('workoutTimerAdjust').addEventListener('click', event => {
+        const delta = Number(event.target.dataset?.delta);
+        if (delta && session) setSession(adjustRest(session, delta, Date.now()));
+    });
+    $('workoutTimerEdit').addEventListener('input', onEditInput);
+    $('workoutTimerEdit').addEventListener('focusout', () => setTimeout(() => { if (session) drawEdit(Date.now()); }, 0));
+    panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && session) setSession({ ...session, minimized: true });
+    });
+}
+function onEditInput(event) {
+    const { field, index } = event.target.dataset;
+    const old = session?.sets[index];
+    if (!field || !old) return;
+    const [group, key] = field.split('.');
+    const edited = sanitizeSet({ ...old, [group]: { ...old[group], [key]: event.target.value } });
+    if (event.target.value !== edited[group][key]) event.target.value = edited[group][key];
+    if (!edited[group][key]) return; // 비운 값은 저장하지 않는다 — 칸을 벗어나면 이전 값이 돌아온다
+    session = { ...session, sets: session.sets.map((set, i) => (i === Number(index) ? edited : set)) };
+    write(sessionKey(), session);
+    drawClock(Date.now());
+}
+function drawEdit(now) {
+    const edit = $('workoutTimerEdit');
+    if (!edit || edit.contains(document.activeElement)) return; // 입력 중이면 칸을 벗어난 뒤 갱신
+    const index = editIndex(session, now);
+    const set = session.sets[index];
+    edit.dataset.index = index;
+    const field = (name, value, unit, numeric = true) => `<label><input type="text" inputmode="${numeric ? 'decimal' : 'text'}" data-field="${name}" data-index="${index}" value="${escapeHTML(value)}" aria-label="${index + 1}세트 ${unit}"> ${escapeHTML(unit)}</label>`;
+    const { intensity, reps } = set;
+    edit.innerHTML = `<p>${phaseOf(session, now) === 'work' ? `${index + 1}세트` : `방금 한 ${index + 1}세트`} · 다르게 했다면 고쳐주세요</p><div>${
+        intensity.unit === '맨몸' ? '<span>맨몸</span>' : field('intensity.value', intensity.value, intensity.unit, intensity.unit === 'kg')
+    }${reps.unit === '초 x 회' ? field('reps.value', reps.value, '초') + field('reps.count', reps.count || '', '회') : field('reps.value', reps.value, reps.unit)}</div>`;
+}
+function drawClock(now) {
+    const phase = phaseOf(session, now);
+    if (phase !== shownPhase) { draw(); return; }
+    if ($('workoutTimerEdit').dataset.index !== String(editIndex(session, now))) drawEdit(now); // 입력 중에 휴식이 끝났던 경우
+    const total = session.sets.length;
+    const next = session.sets[session.done];
+    const over = session.restEndAt && phase === 'work' ? now - session.restEndAt : null;
+    const clock = phase === 'rest' ? formatClock(session.restEndAt - now) : '';
+    const overClock = over === null ? '' : `+${formatClock(Math.floor(over / 1000) * 1000)}`;
+    const text = (id, value) => { const element = $(id); if (element.textContent !== value) element.textContent = value; };
+    text('workoutTimerBig', phase === 'rest' ? clock : phase === 'work' ? setSummary(next) : '모든 세트 완료');
+    text('workoutTimerNext', phase === 'rest' ? `다음 ${session.done + 1}세트 · ${setSummary(next)}` : phase === 'work' ? (over === null ? '' : `휴식 끝난 지 ${overClock}`) : '');
+    text('workoutTimerBar', `${session.exercise} ${Math.min(session.done + 1, total)}/${total}세트 · ${phase === 'rest' ? `휴식 ${clock}` : phase === 'work' ? (over === null ? '진행 중' : `휴식 끝 ${overClock}`) : '저장 필요'}`);
+}
+function draw() {
+    drawCard();
+    const open = Boolean(session && !session.minimized);
+    if (session) ensurePanel();
+    const panel = $('workoutTimerPanel');
+    if (panel) {
+        const wasOpen = !panel.hidden && panel.dataset.ready;
+        panel.hidden = !open;
+        $('workoutTimerBar').hidden = !session || open;
+        panel.dataset.ready = '1';
+        for (const id of ['app', 'bottomNav']) if ($(id)) $(id).inert = open;
+        document.body.classList.toggle('workout-timer-open', open);
+        document.body.classList.toggle('workout-timer-docked', Boolean(session) && !open);
+        if (session) drawPanel();
+        if (open && !wasOpen) $('workoutTimerMain').focus({ preventScroll: true });
+    }
+    if (!session) shownPhase = '';
+}
+function drawPanel() {
+    const now = Date.now();
+    const phase = phaseOf(session, now);
+    const total = session.sets.length;
+    if (phase !== shownPhase) { shownPhase = phase; phaseChangedAt = now; }
+    const restOver = phase === 'work' && Boolean(session.restEndAt);
+    $('workoutTimerPanel').dataset.phase = restOver ? 'over' : phase;
+    $('workoutTimerBar').dataset.phase = restOver ? 'over' : phase;
+    $('workoutTimerTitle').textContent = session.exercise;
+    $('workoutTimerProgress').textContent = `${Math.min(session.done + 1, total)} / ${total}세트`;
+    if (phase === 'rest') $('workoutTimerProgress').textContent = `${session.done} / ${total}세트 완료`;
+    $('workoutTimerDots').innerHTML = session.sets.map((_, i) => `<i class="${i < session.done ? 'done' : i === session.done ? 'now' : ''}"></i>`).join('');
+    $('workoutTimerLabel').textContent = phase === 'rest' ? '휴식 중' : phase === 'finished' ? '아직 저장되지 않았어요' : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;
+    $('workoutTimerAdjust').hidden = phase !== 'rest';
+    $('workoutTimerUndo').hidden = !session.done;
+    $('workoutTimerPartial').hidden = !session.done || phase === 'finished';
+    $('workoutTimerMain').textContent = phase === 'rest' ? '휴식 건너뛰기' : phase === 'finished' ? '기록 저장' : session.done === total - 1 ? '운동 완료 · 기록 저장' : `${session.done + 1}세트 완료`;
+    drawEdit(now);
+    drawClock(now);
+}
+
+// 종목·작성일이 바뀔 때 student-workspace가 부른다.
+export function refreshWorkoutTimer() {
+    if (user && user === state.currentUser && !state.isCoach) drawCard();
+}
+export function unmountWorkoutTimer() {
+    clearInterval(ticker);
+    ticker = null;
+    letSleep();
+    session = null;
+    user = null;
+    draw();
+}
+export function mountWorkoutTimer() {
+    unmountWorkoutTimer();
+    if (!state.currentUser || state.isCoach) return;
+    user = state.currentUser;
+    session = restoreSession(read(sessionKey()), localDate());
+    // 오래 놔둔 운동은 화면을 덮지 않고 아래 줄로만 알린다.
+    if (session && Date.now() - Math.max(session.lastActionAt || 0, session.restEndAt || 0) > AWAKE_LIMIT_MS) session = { ...session, minimized: true };
+    draw();
+    if (session) startTicking();
+}
+
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(); });

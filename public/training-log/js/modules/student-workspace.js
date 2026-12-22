@@ -72,6 +72,7 @@ function restoreDraft(date, exercise) {
     window.renderExerciseMemo?.();
     loadStudentReferences(activeExercise);
     setStatus(draft ? '보관한 초안을 이어서 작성해요' : '');
+    window.refreshWorkoutTimer?.();
 }
 export function initializeStudentWorkspace() {
     state.studentWriteDate = localDate();
@@ -205,8 +206,10 @@ export function clearStudentExercise({ saved = false } = {}) {
     renderSets();
     initializing = false;
     renderStudentReference();
+    window.refreshWorkoutTimer?.();
 }
 export function completeStudentRecord(date, exercise) {
+    window.finishWorkoutTimer?.(date, exercise);
     window.invalidateStudentCalendar?.(date);
     const store = readStore();
     delete store.drafts[draftKey(date, exercise)];

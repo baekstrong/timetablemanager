@@ -11,7 +11,8 @@ import * as Calendar from './modules/calendar.js?v=20261023-memo-checklist';
 import * as Coach from './modules/coach.js?v=20261218-makeup-no-unpaid';
 import * as Stamp from './modules/stamp.js?v=20261014-analytics';
 import * as OneRM from './modules/onerm.js?v=20261014-performance';
-import * as StudentWorkspace from './modules/student-workspace.js?v=20261106-draft-delete';
+import * as StudentWorkspace from './modules/student-workspace.js?v=20261222-workout-timer';
+import * as WorkoutTimer from './modules/workout-timer.js?v=20261222-workout-timer';
 import { syncCoachRenewalPush, stopCoachRenewalPush } from './coachRenewalPush.js?v=20261016-renewal-today-only';
 
 // ============================================
@@ -197,6 +198,7 @@ window.render = async function () {
 
     syncCoachRenewalPush();
     updateBottomNav();
+    WorkoutTimer.unmountWorkoutTimer(); // 로그아웃·계정 전환 시 남은 타이머 화면 제거
 
     if (!state.currentUser) {
         app.innerHTML = renderLoginScreen();
@@ -227,6 +229,7 @@ window.render = async function () {
         StudentWorkspace.initializeStudentWorkspace();
         Admin.loadMyCustomExercises(); // 내 개인 종목(localStorage) 로드 → 자동완성에 병합
         Sets.renderSets(); // 세트 수 드롭다운 + 기본 1세트를 폼 로드 시 바로 표시
+        WorkoutTimer.mountWorkoutTimer(); // 휴식 타이머 카드 + 진행 중이던 운동 이어가기
         // 리스너는 즉시 설정 (Promise 아님)
         setupCoachMemosListener();
         setupStudentPinnedMemosListener(); // 실시간 내 메모(코멘트 포함) 리스너
@@ -260,6 +263,7 @@ async function initApp() {
     Object.assign(window, Stamp);
     Object.assign(window, OneRM);
     Object.assign(window, StudentWorkspace);
+    Object.assign(window, WorkoutTimer);
     window.stopCoachRenewalPush = stopCoachRenewalPush;
 
     window.loadAutoSavedData = loadAutoSavedData; // Explicitly assign local function
