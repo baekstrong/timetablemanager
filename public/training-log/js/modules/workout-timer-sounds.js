@@ -4,6 +4,9 @@ export const ALARM_SOUNDS = [
     { id: 'wood', name: '우드블록', file: 'wood.m4a' },
     { id: 'elara', name: '엘라라', file: 'elara.m4a' }, // 안드로이드 공개 음원 — sounds/NOTICE.txt
     { id: 'titan', name: '타이탄', file: 'titan.m4a' },
+    { id: 'marimba', name: '마림바', file: 'marimba.m4a' },
+    { id: 'drop', name: '물방울', file: 'drop.m4a' },
+    { id: 'chime', name: '맑은 종', file: 'chime.m4a' },
 ];
 // 고른 적이 없거나 없어진 소리를 골라 둔 사람은 첫 번째 소리를 쓴다.
 export const findAlarmSound = id => ALARM_SOUNDS.find(sound => sound.id === id) || ALARM_SOUNDS[0];
