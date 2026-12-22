@@ -34,31 +34,48 @@ export function fillBlankSets(sets) {
     }
     return filled;
 }
+// 뒤쪽의 완전히 빈 칸은 계획이 아니다. 세트 수는 실제로 한 만큼 정해진다.
+export function trimBlankTail(sets) {
+    let end = sets.length;
+    while (end && !sets[end - 1].reps.value && (sets[end - 1].intensity.unit === '맨몸' || !sets[end - 1].intensity.value)) end--;
+    return sets.slice(0, end);
+}
+// 입력해 둔 세트(planned)를 다 하면 직전 세트를 복사해 다음 세트를 계속 만든다 → sets에는 항상 다음 세트가 있다.
+function withNextSet(session) {
+    if (session.sets.length > session.done) return session;
+    const { intensity, reps } = session.sets.at(-1);
+    return { ...session, sets: [...session.sets, { intensity: { ...intensity }, reps: { ...reps } }] };
+}
 export function createSession({ date, exercise, sets, restSec }, now) {
-    return { date, exercise, sets, restSec: clampRest(restSec), done: 0, restEndAt: null, alarmed: true, minimized: false, lastActionAt: now };
+    return { date, exercise, sets, planned: sets.length, restSec: clampRest(restSec), done: 0, restEndAt: null, alarmed: true, minimized: false, lastActionAt: now };
 }
 // localStorage에서 읽은 값 검사. 손상됐거나, 지난 날짜인데 한 세트도 안 한 것은 버린다.
 export function restoreSession(raw, today) {
     if (!raw || typeof raw !== 'object' || !raw.exercise || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date || '')) return null;
     if (!Array.isArray(raw.sets) || !raw.sets.length || !Number.isInteger(raw.done) || raw.done < 0 || raw.done > raw.sets.length) return null;
     if (raw.date !== today && raw.done === 0) return null;
-    return raw;
+    return withNextSet({ ...raw, planned: raw.planned || raw.sets.length }); // planned 없는 값 = 세트 수를 미리 정하던 이전 버전
 }
-// work: 세트 할 차례 / rest: 휴식 중 / finished: 전부 했지만 아직 저장 안 됨
-export function phaseOf(session, now) {
-    if (session.done >= session.sets.length) return 'finished';
-    return session.restEndAt && session.restEndAt > now ? 'rest' : 'work';
-}
-// 마지막 세트 뒤에는 휴식을 만들지 않는다.
+// work: 세트 할 차례 / rest: 휴식 중. 끝은 사용자가 '운동 끝내기'로 정한다.
+export const phaseOf = (session, now) => (session.restEndAt && session.restEndAt > now ? 'rest' : 'work');
 export function completeSet(session, now) {
-    if (session.done >= session.sets.length) return session;
-    const done = session.done + 1;
-    const last = done >= session.sets.length;
-    return { ...session, done, restEndAt: last ? null : now + session.restSec * 1000, alarmed: last, lastActionAt: now };
+    return withNextSet({ ...session, done: session.done + 1, restEndAt: now + session.restSec * 1000, alarmed: false, lastActionAt: now });
 }
 export function undoSet(session, now) {
     if (!session.done) return session;
-    return { ...session, done: session.done - 1, restEndAt: null, alarmed: true, lastActionAt: now };
+    const done = session.done - 1;
+    return { ...session, done, sets: session.sets.slice(0, Math.max(session.planned, done + 1)), restEndAt: null, alarmed: true, lastActionAt: now };
+}
+// 방금 한 세트의 강도를 고치면 복사로 만든 다음 세트도 그 강도로 맞춘다. 직접 입력해 둔 세트는 건드리지 않는다.
+export function editSet(session, index, edited) {
+    const followNext = index === session.done - 1 && session.done >= session.planned;
+    return {
+        ...session,
+        sets: session.sets.map((set, i) => {
+            if (i === index) return edited;
+            return followNext && i === session.done ? { ...set, intensity: { ...edited.intensity } } : set;
+        }),
+    };
 }
 export function skipRest(session, now) {
     return { ...session, restEndAt: null, alarmed: true, lastActionAt: now };
@@ -68,7 +85,7 @@ export function adjustRest(session, deltaSec, now) {
     return { ...session, restEndAt: Math.max(now, session.restEndAt + deltaSec * 1000), lastActionAt: now };
 }
 export const shouldAlarm = (session, now) => Boolean(session.restEndAt && !session.alarmed && now >= session.restEndAt);
-// 휴식 중·저장 대기에는 방금 한 세트를, 세트 차례에는 이번 세트를 고친다.
+// 휴식 중에는 방금 한 세트를, 세트 차례에는 이번 세트를 고친다.
 export function editIndex(session, now) {
     return phaseOf(session, now) === 'work' ? session.done : session.done - 1;
 }

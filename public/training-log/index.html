@@ -15,7 +15,7 @@
     <!-- Tailwind: CDN 런타임 JIT(407KB JS, DOM 변경마다 재컴파일) → 정적 빌드 CSS(21KB).
          클래스 추가 후 스타일이 안 먹으면 npm run build:tl-css 재실행 -->
     <link rel="stylesheet" href="css/tailwind.css?v=20261026-title-unify">
-    <link rel="stylesheet" href="css/style.css?v=20261222-workout-timer-3">
+    <link rel="stylesheet" href="css/style.css?v=20261222-workout-timer-7">
 
     <!-- 부팅 스플래시. #app은 paintShell()이 돌기 전까지 비어 있는데, 그때까지 firebase CDN 3개와
          ES 모듈 16개가 평가돼야 한다 — 콜드 네트워크에선 그 구간이 회색 백지였다.
@@ -230,8 +230,8 @@
          HTML 파싱 시점에 전부 병렬 요청해 한 단으로 줄인다.
          ponytail: 빌드 파이프라인(Vite)에 편입하는 게 근본이지만 이 한 줄들로 절반이 회수된다. -->
     <link rel="modulepreload" href="js/modules/student-workspace.js?v=20261222-workout-timer">
-    <link rel="modulepreload" href="js/modules/workout-timer.js?v=20261222-workout-timer-6">
-    <link rel="modulepreload" href="js/modules/workout-timer-logic.js?v=20261222-workout-timer">
+    <link rel="modulepreload" href="js/modules/workout-timer.js?v=20261222-workout-timer-7">
+    <link rel="modulepreload" href="js/modules/workout-timer-logic.js?v=20261222-workout-timer-7">
     <link rel="modulepreload" href="js/modules/workout-timer-sounds.js?v=20261222-workout-timer-6">
     <link rel="modulepreload" href="js/modules/student-workspace-logic.js?v=20260925-student-ux">
     <link rel="modulepreload" href="js/sessionRecovery.js?v=20261014-performance">
@@ -257,7 +257,7 @@
     <link rel="modulepreload" href="js/modules/pr-logic.js">
     <link rel="modulepreload" href="js/modules/session-logic.js">
     <link rel="modulepreload" href="js/coachRenewalPush.js?v=20261016-renewal-today-only">
-    <script type="module" src="js/main.js?v=20261222-workout-timer-6"></script>
+    <script type="module" src="js/main.js?v=20261222-workout-timer-7"></script>
 
 </body>
 

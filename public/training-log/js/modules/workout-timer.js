@@ -5,7 +5,7 @@ import { state } from '../state.js';
 import { renderSets, sanitizeSet } from './sets.js?v=20260925-student-ux';
 import { isRegisteredExercise } from './admin.js?v=20260925-student-ux';
 import { cloneSets, escapeHTML, localDate, setSummary } from './student-workspace-logic.js?v=20260925-student-ux';
-import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, clampRest, completeSet, createSession, editIndex, fillBlankSets, formatClock, formatRest, phaseOf, restoreSession, shouldAlarm, skipRest, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer';
+import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, restoreSession, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer-7';
 import { ALARM_SOUNDS, findAlarmSound, scheduleAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-6';
 
 const TAP_GUARD_MS = 700;           // 단계가 막 바뀐 직후의 탭(더블탭, 휴식 종료 순간 '건너뛰기') 무시
@@ -141,8 +141,8 @@ export function startWorkoutTimer() {
     if (session) { setSession({ ...session, minimized: false }); return; }
     const exercise = selectedExercise();
     if (!exercise || !isRegisteredExercise(exercise)) { alert('운동 종목을 검색해서 먼저 선택해주세요.'); return; }
-    const sets = cloneSets(fillBlankSets(state.currentSets.map(sanitizeSet)).filter(isUsable));
-    if (!sets.length) { alert('강도와 횟수를 1세트 이상 입력해주세요.'); return; }
+    const sets = cloneSets(fillBlankSets(trimBlankTail(state.currentSets.map(sanitizeSet))).filter(isUsable));
+    if (!sets.length) { alert('첫 세트의 강도와 횟수를 입력해주세요.'); return; }
     const restSec = readRestInput();
     rememberRest(exercise, restSec);
     unlockSound();
@@ -158,12 +158,10 @@ function onMainButton() {
     stopRinging();
     unlockSound();
     const phase = phaseOf(session, now);
-    if (phase === 'finished') { saveSets(session.sets.length); return; }
     if (phase === 'rest') { setSession(skipRest(session, now)); return; }
     // 직전 휴식 종료를 tick이 아직 처리하지 않았으면 버튼은 '건너뛰기'로 보였을 수 있다.
     if (shownPhase !== 'work') { draw(); return; }
     setSession(completeSet(session, now));
-    if (session.done >= session.sets.length) saveSets(session.sets.length);
 }
 // 완료한 세트만 기존 입력칸에 채우고 평소의 '기록 저장'을 그대로 실행한다.
 async function saveSets(count) {
@@ -191,13 +189,13 @@ function stopWithoutSaving() {
     if (!session || saving) return;
     if (!confirm(session.done ? `완료한 ${session.done}세트를 기록하지 않고 끝낼까요?` : '타이머를 끝낼까요?')) return;
     // 타이머에서 고친 값은 입력칸으로 돌려준다.
-    const restore = isOnForm() ? cloneSets(session.sets) : null;
+    const restore = isOnForm() ? cloneSets(session.sets.slice(0, session.planned)) : null;
     endSession();
     if (restore) { state.currentSets = restore; renderSets(); window.saveStudentDraft?.(); }
 }
-function savePartial() {
+function finishAndSave() {
     if (!session?.done || saving) return;
-    if (confirm(`완료한 ${session.done}세트만 기록할까요?`)) saveSets(session.done);
+    if (confirm(`${session.done}세트로 운동을 끝내고 저장할까요?`)) saveSets(session.done);
 }
 
 // ── 입력칸 아래 시작 카드 ──
@@ -241,6 +239,7 @@ function drawCard() {
         </div>
         <button type="button" class="workout-timer-start" id="workoutTimerStart">타이머로 운동 시작</button>
         ${canRingInSilent() ? `<label class="student-pain-label workout-timer-silent"><input type="checkbox" id="workoutTimerSilent" ${ringsInSilent() ? 'checked' : ''}> 무음 모드에서도 울리기</label>` : ''}
+        <p class="student-help">1세트만 입력해도 돼요. 세트 수는 완료한 만큼 기록돼요.</p>
         <p class="student-help">휴식 알림은 이 화면을 켜 둔 동안 울려요.${canRingInSilent() ? ' 음악을 들을 때 알림에 음악이 멈추면 무음 모드 울리기를 꺼주세요.' : ''}</p>`;
     $('workoutTimerSilent')?.addEventListener('change', event => write(SILENT_KEY, event.target.checked));
     $('workoutTimerRest').addEventListener('change', event => {
@@ -277,7 +276,8 @@ function ensurePanel() {
         </div>
         <footer>
             <button type="button" id="workoutTimerMain"></button>
-            <div><button type="button" id="workoutTimerStop">기록 없이 끝내기</button><button type="button" id="workoutTimerPartial">여기까지 저장</button></div>
+            <button type="button" id="workoutTimerFinish"></button>
+            <button type="button" id="workoutTimerStop">기록 없이 끝내기</button>
         </footer>`;
     const bar = document.createElement('button');
     bar.type = 'button';
@@ -289,7 +289,7 @@ function ensurePanel() {
     $('workoutTimerMain').addEventListener('click', onMainButton);
     $('workoutTimerUndo').addEventListener('click', () => { if (session && !saving) setSession(undoSet(session, Date.now())); });
     $('workoutTimerStop').addEventListener('click', stopWithoutSaving);
-    $('workoutTimerPartial').addEventListener('click', savePartial);
+    $('workoutTimerFinish').addEventListener('click', finishAndSave);
     $('workoutTimerAdjust').addEventListener('click', event => {
         const delta = Number(event.target.dataset?.delta);
         if (delta && session) setSession(adjustRest(session, delta, Date.now()));
@@ -308,7 +308,7 @@ function onEditInput(event) {
     const edited = sanitizeSet({ ...old, [group]: { ...old[group], [key]: event.target.value } });
     if (event.target.value !== edited[group][key]) event.target.value = edited[group][key];
     if (!edited[group][key]) return; // 비운 값은 저장하지 않는다 — 칸을 벗어나면 이전 값이 돌아온다
-    session = { ...session, sets: session.sets.map((set, i) => (i === Number(index) ? edited : set)) };
+    session = editSet(session, Number(index), edited);
     write(sessionKey(), session);
     drawClock(Date.now());
 }
@@ -328,15 +328,14 @@ function drawClock(now) {
     const phase = phaseOf(session, now);
     if (phase !== shownPhase) { draw(); return; }
     if ($('workoutTimerEdit').dataset.index !== String(editIndex(session, now))) drawEdit(now); // 입력 중에 휴식이 끝났던 경우
-    const total = session.sets.length;
     const next = session.sets[session.done];
     const over = session.restEndAt && phase === 'work' ? now - session.restEndAt : null;
     const clock = phase === 'rest' ? formatClock(session.restEndAt - now) : '';
     const overClock = over === null ? '' : `+${formatClock(Math.floor(over / 1000) * 1000)}`;
     const text = (id, value) => { const element = $(id); if (element.textContent !== value) element.textContent = value; };
-    text('workoutTimerBig', phase === 'rest' ? clock : phase === 'work' ? setSummary(next) : '모든 세트 완료');
-    text('workoutTimerNext', phase === 'rest' ? `다음 ${session.done + 1}세트 · ${setSummary(next)}` : phase === 'work' ? (over === null ? '' : `휴식 끝난 지 ${overClock}`) : '');
-    text('workoutTimerBar', `${session.exercise} ${Math.min(session.done + 1, total)}/${total}세트 · ${phase === 'rest' ? `휴식 ${clock}` : phase === 'work' ? (over === null ? '진행 중' : `휴식 끝 ${overClock}`) : '저장 필요'}`);
+    text('workoutTimerBig', phase === 'rest' ? clock : setSummary(next));
+    text('workoutTimerNext', phase === 'rest' ? `다음 ${session.done + 1}세트 · ${setSummary(next)}` : over === null ? '' : `휴식 끝난 지 ${overClock}`);
+    text('workoutTimerBar', `${session.exercise} ${phase === 'rest' ? `${session.done}세트 완료 · 휴식 ${clock}` : `${session.done + 1}세트 · ${over === null ? '진행 중' : `휴식 끝 ${overClock}`}`}`);
 }
 function draw() {
     drawCard();
@@ -359,20 +358,19 @@ function draw() {
 function drawPanel() {
     const now = Date.now();
     const phase = phaseOf(session, now);
-    const total = session.sets.length;
     if (phase !== shownPhase) { shownPhase = phase; phaseChangedAt = now; }
     const restOver = phase === 'work' && Boolean(session.restEndAt);
     $('workoutTimerPanel').dataset.phase = restOver ? 'over' : phase;
     $('workoutTimerBar').dataset.phase = restOver ? 'over' : phase;
     $('workoutTimerTitle').textContent = session.exercise;
-    $('workoutTimerProgress').textContent = `${Math.min(session.done + 1, total)} / ${total}세트`;
-    if (phase === 'rest') $('workoutTimerProgress').textContent = `${session.done} / ${total}세트 완료`;
-    $('workoutTimerDots').innerHTML = session.sets.map((_, i) => `<i class="${i < session.done ? 'done' : i === session.done ? 'now' : ''}"></i>`).join('');
-    $('workoutTimerLabel').textContent = phase === 'rest' ? '휴식 중' : phase === 'finished' ? '아직 저장되지 않았어요' : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;
+    $('workoutTimerProgress').textContent = session.done ? `${session.done}세트 완료` : '첫 세트';
+    $('workoutTimerDots').innerHTML = '<i class="done"></i>'.repeat(session.done) + '<i class="now"></i>';
+    $('workoutTimerLabel').textContent = phase === 'rest' ? '휴식 중' : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;
     $('workoutTimerAdjust').hidden = phase !== 'rest';
     $('workoutTimerUndo').hidden = !session.done;
-    $('workoutTimerPartial').hidden = !session.done || phase === 'finished';
-    $('workoutTimerMain').textContent = phase === 'rest' ? '휴식 건너뛰기' : phase === 'finished' ? '기록 저장' : session.done === total - 1 ? '운동 완료 · 기록 저장' : `${session.done + 1}세트 완료`;
+    $('workoutTimerFinish').hidden = !session.done;
+    $('workoutTimerFinish').textContent = `운동 끝내기 · ${session.done}세트 저장`;
+    $('workoutTimerMain').textContent = phase === 'rest' ? '휴식 건너뛰기' : `${session.done + 1}세트 완료`;
     drawEdit(now);
     drawClock(now);
 }

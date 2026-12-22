@@ -1,19 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { adjustRest, clampRest, completeSet, createSession, editIndex, fillBlankSets, formatClock, formatRest, phaseOf, restoreSession, shouldAlarm, skipRest, undoSet } from './workout-timer-logic.js';
+import { adjustRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, restoreSession, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js';
 
 const T = 1_000_000;
 const set = value => ({ intensity: { value, unit: 'kg' }, reps: { value: '8', unit: '회' } });
 const start = (count = 3) => createSession({ date: '2026-12-22', exercise: '스쿼트', sets: Array.from({ length: count }, () => set('80')), restSec: 120 }, T);
 
 describe('workout timer', () => {
-    it('counts sets and rests between them, but not after the last one', () => {
-        let session = start(2);
+    it('keeps counting past the sets that were typed in', () => {
+        let session = start(1);
         expect(phaseOf(session, T)).toBe('work');
-        session = completeSet(session, T);
-        expect([session.done, phaseOf(session, T), session.restEndAt]).toEqual([1, 'rest', T + 120000]);
-        session = completeSet(skipRest(session, T + 5000), T + 6000);
-        expect([session.done, phaseOf(session, T + 6000), session.restEndAt, shouldAlarm(session, T + 9e6)]).toEqual([2, 'finished', null, false]);
-        expect(completeSet(session, T + 7000)).toBe(session);
+        for (let i = 1; i <= 7; i++) {
+            session = completeSet(session, T);
+            expect([session.done, session.sets.length, phaseOf(session, T), session.restEndAt]).toEqual([i, i + 1, 'rest', T + 120000]);
+            session = skipRest(session, T);
+        }
+        expect(session.sets.every(s => s.intensity.value === '80')).toBe(true);
+    });
+    it('follows typed sets first and can stop before they run out', () => {
+        const typed = createSession({ date: '2026-12-22', exercise: '스쿼트', sets: ['60', '70', '80'].map(set), restSec: 120 }, T);
+        const two = completeSet(completeSet(typed, T), T);
+        expect(two.sets.slice(0, two.done).map(s => s.intensity.value)).toEqual(['60', '70']);
+        const four = completeSet(completeSet(two, T), T);
+        expect(four.sets.slice(0, four.done).map(s => s.intensity.value)).toEqual(['60', '70', '80', '80']);
+        expect(undoSet(four, T).sets).toHaveLength(4);
+        expect(undoSet(two, T).sets).toHaveLength(3);
+    });
+    it('carries a corrected weight to a copied next set, not to a typed one', () => {
+        const copied = editSet(completeSet(start(1), T), 0, { ...set('75'), reps: { value: '5', unit: '회' } });
+        expect(copied.sets.map(s => `${s.intensity.value}x${s.reps.value}`)).toEqual(['75x5', '75x8']);
+        expect(editSet(completeSet(start(3), T), 0, set('75')).sets.map(s => s.intensity.value)).toEqual(['75', '80', '80']);
+        expect(editSet(start(1), 0, set('75')).sets).toEqual([set('75')]);
+    });
+    it('ignores untouched rows after the last typed set', () => {
+        const blank = { intensity: { value: '', unit: 'kg' }, reps: { value: '', unit: '회' } };
+        const body = { intensity: { value: '맨몸', unit: '맨몸' }, reps: { value: '', unit: '회' } };
+        const weightOnly = { ...blank, intensity: { value: '90', unit: 'kg' } };
+        expect(trimBlankTail([set('80'), blank, body])).toHaveLength(1);
+        expect(trimBlankTail([set('80'), blank, weightOnly])).toHaveLength(3);
+        expect(trimBlankTail([blank])).toEqual([]);
     });
     it('uses the end time, so time away from the screen is counted', () => {
         const session = completeSet(start(), T);
@@ -42,8 +66,10 @@ describe('workout timer', () => {
     });
     it('restores progress but drops broken or untouched old sessions', () => {
         const session = completeSet(start(), T);
-        expect(restoreSession(session, '2026-12-22')).toBe(session);
-        expect(restoreSession(session, '2026-12-23')).toBe(session);
+        expect(restoreSession(session, '2026-12-22')).toEqual(session);
+        expect(restoreSession(session, '2026-12-23')).toEqual(session);
+        const old = { ...session, done: 3, planned: undefined }; // 이전 버전에서 저장 대기 중이던 운동
+        expect(restoreSession(old, '2026-12-22')).toMatchObject({ done: 3, planned: 3, sets: { length: 4 } });
         expect(restoreSession(start(), '2026-12-23')).toBeNull();
         expect(restoreSession({ ...session, done: 9 }, '2026-12-22')).toBeNull();
         expect(restoreSession({ ...session, sets: [] }, '2026-12-22')).toBeNull();
