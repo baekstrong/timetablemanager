@@ -5,7 +5,7 @@ import { state } from '../state.js';
 import { renderSets, sanitizeSet } from './sets.js?v=20260925-student-ux';
 import { isRegisteredExercise } from './admin.js?v=20260925-student-ux';
 import { cloneSets, escapeHTML, localDate, setSummary } from './student-workspace-logic.js?v=20260925-student-ux';
-import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer-15';
+import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, changeRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer-17';
 import { ALARM_SOUNDS, alarmFile, findAlarmSound, loadAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-15';
 
 const TAP_GUARD_MS = 700;           // 단계가 막 바뀐 직후의 탭(더블탭, 휴식 종료 순간 '건너뛰기') 무시
@@ -250,6 +250,7 @@ function finishAndSave() {
 }
 
 // ── 입력칸 아래 시작 카드 ──
+const restOptions = rest => `${REST_PRESETS.map(seconds => `<option value="${seconds}" ${seconds === rest ? 'selected' : ''}>${formatRest(seconds)}</option>`).join('')}<option value="custom" ${rest && !REST_PRESETS.includes(rest) ? 'selected' : ''}>직접 입력</option>`;
 const soundOptions = () => ALARM_SOUNDS.map(({ id, name }) => `<option value="${id}" ${id === chosenSound() ? 'selected' : ''}>${name}</option>`).join('');
 // 시작 카드와 타이머 화면이 같은 값을 쓴다. 고르면 바로 들려준다.
 function pickSound(event) {
@@ -286,7 +287,7 @@ function drawCard() {
     card.innerHTML = `
         <div class="workout-timer-rest">
             <label for="workoutTimerRest">세트 사이 휴식</label>
-            <select id="workoutTimerRest">${REST_PRESETS.map(seconds => `<option value="${seconds}" ${seconds === rest ? 'selected' : ''}>${formatRest(seconds)}</option>`).join('')}<option value="custom" ${custom ? 'selected' : ''}>직접 입력</option></select>
+            <select id="workoutTimerRest">${restOptions(rest)}</select>
             <span id="workoutTimerCustomWrap" ${custom ? '' : 'hidden'}><input id="workoutTimerRestCustom" type="number" inputmode="numeric" min="${MIN_REST}" max="${MAX_REST}" value="${rest}" aria-label="휴식 시간(초)"> 초</span>
         </div>
         <div class="workout-timer-rest">
@@ -331,6 +332,11 @@ function ensurePanel() {
             <div id="workoutTimerEdit"></div>
             <button type="button" id="workoutTimerEditDone">수정 마치기</button>
             <button type="button" id="workoutTimerUndo">방금 세트 취소</button>
+            <div class="workout-timer-rest workout-timer-sound" id="workoutTimerPanelRestRow">
+                <label for="workoutTimerPanelRest">휴식 시간</label>
+                <select id="workoutTimerPanelRest">${restOptions()}</select>
+                <span id="workoutTimerPanelCustomWrap"><input id="workoutTimerPanelRestCustom" type="number" inputmode="numeric" min="${MIN_REST}" max="${MAX_REST}" aria-label="휴식 시간(초)"> 초</span>
+            </div>
             <div class="workout-timer-rest workout-timer-sound">
                 <label for="workoutTimerPanelSound">알림 소리</label>
                 <select id="workoutTimerPanelSound">${soundOptions()}</select>
@@ -355,6 +361,14 @@ function ensurePanel() {
         const button = event.target.closest('button');
         if (button) pickSet(picked === Number(button.dataset.set) ? null : Number(button.dataset.set));
     });
+    $('workoutTimerPanelRest').addEventListener('change', event => {
+        if (event.target.value !== 'custom') { applyRest(event.target.value); return; }
+        $('workoutTimerPanelCustomWrap').hidden = false;
+        $('workoutTimerPanelRestCustom').value = session.restSec;
+        $('workoutTimerPanelRestCustom').focus();
+    });
+    $('workoutTimerPanelRestCustom').addEventListener('change', event => { if (event.target.value) applyRest(event.target.value); });
+    $('workoutTimerPanelRestCustom').addEventListener('blur', () => { if (session) drawRest(true); });
     $('workoutTimerPanelSound').addEventListener('change', pickSound);
     $('workoutTimerPanelListen').addEventListener('click', ring);
     $('workoutTimerEditDone').addEventListener('click', () => pickSet(null));
@@ -369,6 +383,20 @@ function ensurePanel() {
     panel.addEventListener('keydown', event => {
         if (event.key === 'Escape' && session) setSession({ ...session, minimized: true });
     });
+}
+function applyRest(value) {
+    if (!session || saving) return;
+    const seconds = clampRest(value);
+    rememberRest(session.exercise, seconds);
+    setSession(changeRest(session, seconds, Date.now()));
+    drawRest(true);
+}
+function drawRest(force = false) {
+    if (!force && $('workoutTimerPanelRestRow').contains(document.activeElement)) return; // 고르는 중에는 건드리지 않는다
+    const custom = !REST_PRESETS.includes(session.restSec);
+    $('workoutTimerPanelRest').value = custom ? 'custom' : session.restSec;
+    $('workoutTimerPanelCustomWrap').hidden = !custom;
+    $('workoutTimerPanelRestCustom').value = session.restSec;
 }
 function onEditInput(event) {
     const { field, index } = event.target.dataset;
@@ -460,6 +488,7 @@ function drawPanel() {
     $('workoutTimerTitle').textContent = session.exercise;
     $('workoutTimerProgress').textContent = progressText(session);
     drawSetButtons(now);
+    drawRest();
     const sound = $('workoutTimerPanelSound');
     if (sound !== document.activeElement) sound.value = chosenSound(); // 고르는 중에는 건드리지 않는다
     $('workoutTimerLabel').textContent = phase === 'rest' ? (soundBlocked() ? '휴식 중 · 화면을 누르면 소리가 켜져요' : sleepy ? '휴식 중 · 화면이 꺼지지 않게 해주세요' : '휴식 중') : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;

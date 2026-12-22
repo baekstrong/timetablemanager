@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjustRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js';
+import { adjustRest, changeRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js';
 
 const T = 1_000_000;
 const set = value => ({ intensity: { value, unit: 'kg' }, reps: { value: '8', unit: '회' } });
@@ -33,6 +33,18 @@ describe('workout timer', () => {
         // 더 앞의 세트로 돌아가 고치면 그 세트만 바뀐다
         const three = completeSet(completeSet(completeSet(start(1), T), T), T);
         expect(editSet(three, 0, set('60'))).toMatchObject({ done: 3, restEndAt: three.restEndAt, sets: ['60', '80', '80', '80'].map(set) });
+    });
+    it('changes the rest time for this rest and the following ones', () => {
+        const resting = completeSet(start(), T); // 120초 휴식
+        const longer = changeRest(resting, 180, T + 30000);
+        expect([longer.restSec, longer.restEndAt]).toEqual([180, T + 180000]);
+        expect(completeSet(longer, T + 200000).restEndAt).toBe(T + 200000 + 180000);
+        const shorter = changeRest(resting, 60, T + 90000); // 이미 더 쉬었으면 바로 끝난다
+        expect([phaseOf(shorter, T + 90000), shouldAlarm(shorter, T + 90000)]).toEqual(['work', true]);
+        const working = changeRest(start(), 90, T);
+        expect([working.restSec, working.restEndAt]).toEqual([90, null]);
+        const over = changeRest(resting, 180, T + 130000); // 이미 끝난 휴식은 되살리지 않는다
+        expect(over.restEndAt).toBe(resting.restEndAt);
     });
     it('treats the typed sets as the goal and marks extra sets', () => {
         const view = s => [setDots(s).join(' '), progressText(s)];

@@ -99,6 +99,11 @@ export function adjustRest(session, deltaSec, now) {
     if (phaseOf(session, now) !== 'rest') return session;
     return { ...session, restEndAt: Math.max(now, session.restEndAt + deltaSec * 1000), lastActionAt: now };
 }
+// 세트 사이 휴식 시간 바꾸기. 쉬는 중이면 지금 휴식도 바뀐 만큼 늘거나 준다(이미 쉰 시간은 그대로 친다).
+export function changeRest(session, seconds, now) {
+    const restSec = clampRest(seconds);
+    return { ...adjustRest(session, restSec - session.restSec, now), restSec, lastActionAt: now };
+}
 export const shouldAlarm = (session, now) => Boolean(session.restEndAt && !session.alarmed && now >= session.restEndAt);
 // 휴식 중에는 방금 한 세트를, 세트 차례에는 이번 세트를 고친다.
 export function editIndex(session, now) {
