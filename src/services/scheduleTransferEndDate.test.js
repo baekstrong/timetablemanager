@@ -52,6 +52,19 @@ describe('planInProgressScheduleTransfer', () => {
         expect(iso(plan.newEnd)).toBe('2026-11-16');
     });
 
+    it('앞으로 예정된 합의결석은 새 시간표에서도 건너뛴다', () => {
+        // 결석 3회로 1/27까지 밀린 월수금 등록 → 월수목. 남은 12회를 결석일을 빼고 깔면 1/21
+        const plan = planInProgressScheduleTransfer({
+            student: student({
+                주횟수: '3', '요일 및 시간': '월4수4금4', 시작날짜: '261221', 종료날짜: '270127',
+                특이사항: '26.12.30, 27.1.4, 27.1.6 결석',
+            }),
+            newScheduleStr: '월4수4목4', now: new Date(2026, 11, 21, 12),
+        });
+        expect(plan.remaining).toBe(12);
+        expect(iso(plan.newEnd)).toBe('2027-01-21');
+    });
+
     it('두 번째 변경은 이전 구간을 이어 붙인다', () => {
         const first = planInProgressScheduleTransfer({
             student: student(), newScheduleStr: '월5목5', now: new Date(2026, 9, 21, 12),

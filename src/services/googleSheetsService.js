@@ -3171,6 +3171,12 @@ function firstClassDayAtOrAfter(refDate, scheduleStr, firebaseHolidays = []) {
   return null;
 }
 
+// 특이사항에 적힌 합의결석을 종료일 계산에서 건너뛸 1일짜리 범위로 바꾼다.
+const absenceRangesFromNotes = (notes) => parseAbsenceDatesFromNotes(notes || '').map(iso => {
+  const day = new Date(iso + 'T00:00:00');
+  return { start: day, end: day };
+});
+
 /**
  * 다음 등록(미리 등록)에 새 스케줄을 적용 — D/G/H열 모두 갱신
  */
@@ -3191,7 +3197,8 @@ async function applyNewScheduleToNextRegistration(sheetName, rows, headers, next
     return;
   }
 
-  const newNextEnd = calculateEndDate(newNextStart, nextTotalSessions, newScheduleStr, null, firebaseHolidays);
+  const newNextEnd = calculateEndDate(newNextStart, nextTotalSessions, newScheduleStr,
+    absenceRangesFromNotes(getStudentField(nextData, '특이사항')), firebaseHolidays);
   if (!newNextEnd) {
     console.warn('⚠️ 다음 등록 종료일 계산 실패');
     return;
@@ -3274,7 +3281,10 @@ export const planInProgressScheduleTransfer = ({ student, newScheduleStr, fireba
   }
   if (remaining <= 0) return null; // 이미 다 들은 등록 — 종료일을 바꿀 회차가 없다
 
-  const newEnd = calculateEndDate(from, remaining, newScheduleStr, holdingRanges, firebaseHolidays);
+  // 남은 회차를 셀 때 뺀 결석은 새로 깔 때도 건너뛴다. 안 그러면 결석만큼 종료일이 짧아진다
+  // (정순영: 12/30·1/4·1/6 결석인데 1/21이 아니라 1/14로 나옴, 2026-12-22).
+  const newEnd = calculateEndDate(from, remaining, newScheduleStr,
+    [...holdingRanges, ...absenceRangesFromNotes(notes)], firebaseHolidays);
   if (!newEnd) return null;
 
   const weekly = parseInt(getStudentField(student, '주횟수')) || 2;
@@ -3366,7 +3376,8 @@ export const processScheduleTransfer = async (studentName, newScheduleStr, fireb
     : null;
   const contractBase = contractCalculationBase(studentData, getStudentField);
   const newEndDate = inProgress?.newEnd || calculateEndDate(contractBase ? parseSheetDate(contractBase.from) : activeStart,
-    totalSessions - (contractBase?.consumed || 0) - (contractBase?.reserved || 0), newScheduleStr, holdingRanges, firebaseHolidays);
+    totalSessions - (contractBase?.consumed || 0) - (contractBase?.reserved || 0), newScheduleStr,
+    [...holdingRanges, ...absenceRangesFromNotes(getStudentField(studentData, '특이사항'))], firebaseHolidays);
   if (!newEndDate) {
     throw new Error('종료일 계산에 실패했습니다.');
   }

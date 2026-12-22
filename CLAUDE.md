@@ -576,6 +576,7 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - 정진주님(화4금4로 10/20 첫 수업 → 월5목5 변경) 종료일이 11/12가 아니라 11/16으로 나온 버그. `processScheduleTransfer`가 **시작일부터 새 시간표로 전체를 다시 세서** 옛 시간표에만 있던 요일의 지난 수업이 사라졌다. 같은 원인으로 도성재(9월)·이귀정(9월)·송제엽(9월 추정)도 1~2회 늘어나 있었다(모두 종료돼 사용자 결정으로 정진주님만 시트 수정: 10월 H 261112, 11월 재등록 261116~261210).
 - 이제 이미 시작한 등록은 `planInProgressScheduleTransfer`가 **저장된 종료일(H) 기준으로 옛 시간표에 남은 정규 회차만 세서**(휴일·홀딩·합의결석 제외) 바꾼 날부터 새 시간표에 깐다. 계약변경과 같은 방식이며, H에 반영된 결석·홀딩 연장도 보존된다. 오늘 옛 수업이 끝났으면 오늘은 소진, 새 시간표의 오늘 수업이 지났으면 새 배치는 내일부터.
 - 같은 행 E열에 `[계약변경이력:…]` 태그(`kind:'scheduleTransfer'`, from·consumed·segments)를 **한 줄로** 남긴다(`contractChangeNotesInline` — 수강생 증표 E열 쓰기가 줄바꿈 없이 500자까지만 허용). 그래서 지난 날짜 시간표(`scheduleOnDate`)와 이후 홀딩 취소·휴일 보강 재계산(`contractCalculationBase`)이 옛 수업을 다시 잃지 않는다. 수강생 경로(`studentWrite`)에서 E가 그 형식을 넘으면 태그만 빼고 종료일은 바로잡는다. 휴일 보강 종료일(`processHolidayMakeupEndDate`)도 태그 기준으로 센다.
+- 특이사항의 예정된 합의결석은 남은 회차를 셀 때뿐 아니라 **새 시간표에 깔 때도 건너뛴다**(`absenceRangesFromNotes`, 2026-12-22 정순영님 사례: 결석 3회가 빠져 1/21이 아니라 1/14로 나옴). 시작 전 등록·미리 등록 재계산도 같다.
 - 시작 전(미래) 등록은 예전처럼 시작일을 새 시간표 첫 수업일로 옮겨 전체 계산. 회귀: `src/services/scheduleTransferEndDate.test.js`.
 
 ### 진행 중 계약변경 (2026-10-19)
