@@ -12,8 +12,9 @@ export const ALARM_SOUNDS = [
 export const findAlarmSound = id => ALARM_SOUNDS.find(sound => sound.id === id) || ALARM_SOUNDS[0];
 
 // 미리 받아 둔다 — 휴식이 끝나는 순간 네트워크가 느려도 바로 울려야 한다.
+export const alarmFile = soundId => new URL(`../../sounds/${findAlarmSound(soundId).file}`, import.meta.url).href;
 export async function loadAlarm(soundId) {
-    const response = await fetch(new URL(`../../sounds/${findAlarmSound(soundId).file}`, import.meta.url).href);
+    const response = await fetch(alarmFile(soundId));
     if (!response.ok) throw new Error(`알림음을 받지 못했습니다 (${response.status})`);
     return URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: 'audio/mp4' }));
 }

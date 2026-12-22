@@ -5,11 +5,13 @@ import { state } from '../state.js';
 import { renderSets, sanitizeSet } from './sets.js?v=20260925-student-ux';
 import { isRegisteredExercise } from './admin.js?v=20260925-student-ux';
 import { cloneSets, escapeHTML, localDate, setSummary } from './student-workspace-logic.js?v=20260925-student-ux';
-import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, restoreSession, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer-7';
-import { ALARM_SOUNDS, findAlarmSound, loadAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-14';
+import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer-15';
+import { ALARM_SOUNDS, alarmFile, findAlarmSound, loadAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-15';
 
 const TAP_GUARD_MS = 700;           // 단계가 막 바뀐 직후의 탭(더블탭, 휴식 종료 순간 '건너뛰기') 무시
 const AWAKE_LIMIT_MS = 15 * 60_000; // 방치하면 화면 켜짐 유지를 푼다
+const RING_RETRIES = 4;             // 소리가 안 나가면 약 1초마다 다시 튼다
+const LATE_ALARM_MS = 3_000;        // 이보다 늦게 울렸으면 화면이 꺼졌거나 다른 앱을 보던 중이었다
 const STALE_ALARM_MS = 60_000;      // 한참 지난 휴식은 다시 열었을 때 뒤늦게 울리지 않는다
 
 let session = null;
@@ -62,54 +64,80 @@ function prepareSounds() {
         for (const id of new Set([chosenSound(), ...ALARM_SOUNDS.map(sound => sound.id)])) soundUrls[id] ||= await loadAlarm(id);
     })().catch(() => { rendering = null; }); // 다음에 다시 받는다
 }
-function loadSound() {
-    const url = soundUrls[chosenSound()];
-    if (!url) { prepareSounds(); return false; }
+// 미리 받은 음원이 없거나(direct) 재생이 안 되면 파일 주소로 바로 튼다.
+function loadSound(direct = false) {
+    prepareSounds();
+    const id = chosenSound();
+    const url = (!direct && soundUrls[id]) || alarmFile(id);
     player ||= new Audio();
+    player.preload = 'auto';
     if (player.src !== url) player.src = url;
     // ambient는 무음 스위치를 따르고 듣던 음악과 섞인다.
-    try { if (navigator.audioSession) navigator.audioSession.type = ringsInSilent() ? 'playback' : 'ambient'; } catch { /* 지원하지 않는 값이면 기본 동작 */ }
-    return true;
+    const type = ringsInSilent() ? 'playback' : 'ambient';
+    try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch { /* 지원하지 않는 값이면 기본 동작 */ }
 }
+let ringId = 0;    // 울리는 중인 알림 번호. 멈추면 바뀌어 다시 시도하지 않는다
+let stale = false; // 화면을 벗어났다 왔다 — 아이폰이 소리를 끊었을 수 있어 다음에 누를 때 조용히 다시 연다
 // 아이폰은 누른 순간에 한 번 재생한 플레이어만 나중에 스스로 울릴 수 있다. 음소거로 재생했다 바로 멈춘다.
 function unlockSound() {
-    if (unlocked || unlocking || !loadSound()) return;
+    if ((unlocked && !stale) || unlocking) return;
+    if (player && !player.paused && !player.muted && player.currentTime > 0) return; // 지금 울리는 중
+    ringId++;
+    loadSound();
     unlocking = true;
     player.muted = true;
+    // 재생 응답이 영영 안 오는 경우가 있어 다음에 누를 때 다시 열 수 있게 푼다.
+    const giveUp = setTimeout(() => { unlocking = false; }, 1500);
     player.play().then(() => {
         unlocked = true;
-        if (unlocking) { player.pause(); player.currentTime = 0; }
-    }).catch(() => {}).finally(() => { unlocking = false; if (session) draw(); });
+        stale = false;
+        if (player.muted) { player.pause(); player.currentTime = 0; }
+    }).catch(() => {}).finally(() => { clearTimeout(giveUp); unlocking = false; if (session) draw(); });
 }
-// 새로고침·앱 전환 뒤에는 한 번 눌러야 소리가 다시 열린다.
+// 새로고침 뒤에는 한 번 눌러야 소리가 다시 열린다.
 const soundBlocked = () => !unlocked;
 function stopRinging() {
+    ringId++;
     if (player && !unlocking) player.pause();
 }
-function beep() {
-    if (!loadSound()) return;
+// 틀었다고 끝내지 않고 실제로 소리가 나아가는지 보고, 아니면 다시 튼다(전화·다른 앱·화면 접기로 끊긴 경우).
+function beep(attempt = 0) {
+    const id = ++ringId;
+    loadSound(attempt % 2 === 1);
     unlocking = false; // 준비용 재생이 진행 중이면 그대로 실제 재생으로 바꾼다
     player.muted = false;
     player.currentTime = 0;
-    player.play().then(() => { unlocked = true; }).catch(error => {
-        if (error.name === 'AbortError') return; // 울리는 중에 버튼을 눌러 멈춘 것
+    player.play().then(() => { unlocked = true; stale = false; }).catch(() => {});
+    let before = -1;
+    setTimeout(() => { before = player.currentTime; }, 500);
+    setTimeout(() => {
+        if (id !== ringId || (!player.paused && player.currentTime > before)) return;
+        if (attempt < RING_RETRIES) { beep(attempt + 1); return; }
         unlocked = false;
         if (session) draw();
-    });
+    }, 900);
 }
 function ring() {
     beep();
     navigator.vibrate?.([300, 150, 300, 150, 500]);
 }
+let sleepy = false; // 화면 켜짐 유지가 안 되는 상태(저전력 모드 등) — 화면이 꺼지면 울리지 않는다고 알린다
+function setSleepy(value) {
+    if (sleepy === value) return;
+    sleepy = value;
+    if (session) draw();
+}
 async function keepAwake() {
+    if (!navigator.wakeLock) setSleepy(true);
     if (wakeLock || wakePending || !navigator.wakeLock || document.visibilityState !== 'visible') return;
     wakePending = true;
     try {
         const lock = await navigator.wakeLock.request('screen');
         if (!session) { lock.release().catch(() => {}); return; }
         wakeLock = lock;
+        setSleepy(false);
         lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
-    } catch { /* 저전력 모드 등에서 거부될 수 있다 */ } finally { wakePending = false; }
+    } catch { if (document.visibilityState === 'visible') setSleepy(true); } finally { wakePending = false; }
 }
 function letSleep() {
     wakeLock?.release().catch(() => {});
@@ -117,6 +145,7 @@ function letSleep() {
 }
 
 // ── 세션 ──
+let late = false;  // 이번 휴식 알림이 늦게 울렸는가
 let picked = null; // 위쪽 세트 버튼으로 골라 고치는 중인 세트. null이면 방금 한 세트(휴식)나 이번 세트
 const shownSet = now => picked ?? editIndex(session, now);
 function pickSet(index) {
@@ -129,6 +158,7 @@ function pickSet(index) {
     if (index !== null) edit.scrollIntoView({ block: 'nearest' });
 }
 function setSession(next) {
+    if (!next?.restEndAt || next.restEndAt !== session?.restEndAt) late = false;
     if (next?.done !== session?.done) picked = null; // 세트를 완료·취소하면 원래 흐름으로
     session = next;
     if (session) write(sessionKey(), session);
@@ -140,6 +170,7 @@ function tick() {
     const now = Date.now();
     if (shouldAlarm(session, now)) {
         if (now - session.restEndAt < STALE_ALARM_MS) ring();
+        late = now - session.restEndAt > LATE_ALARM_MS;
         setSession({ ...session, alarmed: true });
     } else drawClock(now);
     if (now - Math.max(session.lastActionAt, session.restEndAt || 0) > AWAKE_LIMIT_MS) letSleep();
@@ -259,7 +290,7 @@ function drawCard() {
         </div>
         <button type="button" class="workout-timer-start" id="workoutTimerStart">타이머로 운동 시작</button>
         ${canRingInSilent() ? `<label class="student-pain-label workout-timer-silent"><input type="checkbox" id="workoutTimerSilent" ${ringsInSilent() ? 'checked' : ''}> 무음 모드에서도 울리기</label>` : ''}
-        <p class="student-help">1세트만 입력해도 돼요. 세트 수는 완료한 만큼 기록돼요.</p>
+        <p class="student-help">1세트만 입력해도 돼요. 여러 세트를 채워 두면 목표 세트가 되고, 완료한 만큼만 기록돼요.</p>
         <p class="student-help">휴식 알림은 이 화면을 켜 둔 동안 울려요.${canRingInSilent() ? ' 음악을 들을 때 알림에 음악이 멈추면 무음 모드 울리기를 꺼주세요.' : ''}</p>`;
     $('workoutTimerSilent')?.addEventListener('change', event => write(SILENT_KEY, event.target.checked));
     $('workoutTimerRest').addEventListener('change', event => {
@@ -362,7 +393,7 @@ function drawClock(now) {
     const overClock = over === null ? '' : `+${formatClock(Math.floor(over / 1000) * 1000)}`;
     const text = (id, value) => { const element = $(id); if (element.textContent !== value) element.textContent = value; };
     text('workoutTimerBig', phase === 'rest' ? clock : setSummary(next));
-    text('workoutTimerNext', phase === 'rest' ? `다음 ${session.done + 1}세트 · ${setSummary(next)}` : over === null ? '' : `휴식 끝난 지 ${overClock}`);
+    text('workoutTimerNext', phase === 'rest' ? `다음 ${session.done + 1}세트 · ${setSummary(next)}` : over === null ? '' : `휴식 끝난 지 ${overClock}${late ? ' · 화면이 꺼지거나 다른 앱을 보면 바로 울리지 않아요' : ''}`);
     text('workoutTimerBar', `${session.exercise} ${phase === 'rest' ? `${session.done}세트 완료 · 휴식 ${clock}` : `${session.done + 1}세트 · ${over === null ? '진행 중' : `휴식 끝 ${overClock}`}`}`);
 }
 function draw() {
@@ -390,8 +421,9 @@ function draw() {
 // 버튼을 새로 만들지 않고 고쳐 쓴다 — 입력칸을 벗어나며 누른 탭이 사라지지 않게.
 function drawSetButtons(now) {
     const box = $('workoutTimerDots');
-    while (box.children.length > session.done + 1) box.lastChild.remove();
-    while (box.children.length <= session.done) {
+    const dots = setDots(session);
+    while (box.children.length > dots.length) box.lastChild.remove();
+    while (box.children.length < dots.length) {
         const button = document.createElement('button');
         button.type = 'button';
         button.dataset.set = box.children.length;
@@ -400,7 +432,7 @@ function drawSetButtons(now) {
     }
     box.style.setProperty('--sets', box.children.length); // 많아지면 간격을 줄여 한 줄에 담는다
     [...box.children].forEach((button, index) => {
-        button.className = index < session.done ? 'done' : 'now';
+        button.className = dots[index];
         button.setAttribute('aria-pressed', String(index === shownSet(now)));
         button.setAttribute('aria-label', `${index + 1}세트 고치기`);
     });
@@ -413,9 +445,9 @@ function drawPanel() {
     $('workoutTimerPanel').dataset.phase = restOver ? 'over' : phase;
     $('workoutTimerBar').dataset.phase = restOver ? 'over' : phase;
     $('workoutTimerTitle').textContent = session.exercise;
-    $('workoutTimerProgress').textContent = session.done ? `${session.done}세트 완료` : '첫 세트';
+    $('workoutTimerProgress').textContent = progressText(session);
     drawSetButtons(now);
-    $('workoutTimerLabel').textContent = phase === 'rest' ? (soundBlocked() ? '휴식 중 · 화면을 누르면 소리가 켜져요' : '휴식 중') : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;
+    $('workoutTimerLabel').textContent = phase === 'rest' ? (soundBlocked() ? '휴식 중 · 화면을 누르면 소리가 켜져요' : sleepy ? '휴식 중 · 화면이 꺼지지 않게 해주세요' : '휴식 중') : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;
     $('workoutTimerAdjust').hidden = phase !== 'rest';
     $('workoutTimerEditDone').hidden = picked === null;
     $('workoutTimerUndo').hidden = !session.done || picked !== null;
@@ -453,10 +485,10 @@ export function mountWorkoutTimer() {
 
 if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState !== 'visible') return;
+        if (document.visibilityState !== 'visible') { stale = true; return; }
         tick();
     });
     // 아이폰 사파리는 빈 곳을 누르면 click이 생기지 않아 touchend도 함께 듣는다.
-    for (const type of ['touchend', 'click']) document.addEventListener(type, () => { if (session && soundBlocked()) unlockSound(); }, true);
+    for (const type of ['touchend', 'click']) document.addEventListener(type, () => { if (session && (soundBlocked() || stale)) unlockSound(); }, true);
     window.addEventListener('popstate', () => { if (session && !session.minimized) setSession({ ...session, minimized: true }); });
 }

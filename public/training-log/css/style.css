@@ -466,6 +466,8 @@ body.workout-timer-docked { padding-bottom:150px; }
 #workoutTimerDots { display:flex; flex-wrap:wrap; justify-content:center; width:100%; margin-top:4px; }
 #workoutTimerDots button { display:flex; align-items:center; justify-content:center; flex:0 0 clamp(28px,calc(100% / var(--sets)),38px); padding:0; border:0; background:none; }
 #workoutTimerDots i { display:flex; align-items:center; justify-content:center; width:26px; height:26px; border:1.5px solid #329BE7; border-radius:50%; background:#fff; color:#327AB8; font-size:13px; font-style:normal; font-weight:700; line-height:1; }
+#workoutTimerDots .todo i { border-color:#329BE74D; }
+#workoutTimerDots .over i { background:#EDBC40; border-color:#EDBC40; color:rgba(0,0,0,.85); }
 #workoutTimerDots .done i { background:#327AB8; border-color:#327AB8; color:#fff; }
 #workoutTimerDots button[aria-pressed=true] i { outline:2px solid #329BE7; outline-offset:2px; }
 .workout-timer-body>* { flex-shrink:0; }

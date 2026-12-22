@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjustRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, restoreSession, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js';
+import { adjustRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js';
 
 const T = 1_000_000;
 const set = value => ({ intensity: { value, unit: 'kg' }, reps: { value: '8', unit: '회' } });
@@ -33,6 +33,20 @@ describe('workout timer', () => {
         // 더 앞의 세트로 돌아가 고치면 그 세트만 바뀐다
         const three = completeSet(completeSet(completeSet(start(1), T), T), T);
         expect(editSet(three, 0, set('60'))).toMatchObject({ done: 3, restEndAt: three.restEndAt, sets: ['60', '80', '80', '80'].map(set) });
+    });
+    it('treats the typed sets as the goal and marks extra sets', () => {
+        const view = s => [setDots(s).join(' '), progressText(s)];
+        let session = start(3);
+        expect(view(session)).toEqual(['now todo todo', '목표 3세트']);
+        session = completeSet(session, T);
+        expect(view(session)).toEqual(['done now todo', '1 / 3세트 완료']);
+        session = completeSet(completeSet(session, T), T);
+        expect(view(session)).toEqual(['done done done', '목표 3세트 완료!']);
+        session = completeSet(completeSet(session, T), T);
+        expect(view(session)).toEqual(['done done done over over', '5세트 완료 · 목표보다 +2']);
+        expect(setDots(undoSet(undoSet(undoSet(session, T), T), T))).toEqual(['done', 'done', 'now']);
+        expect(view(start(1))).toEqual(['now', '첫 세트']); // 1세트만 적으면 목표 없음
+        expect(view(completeSet(start(1), T))).toEqual(['done now', '1세트 완료']);
     });
     it('ignores untouched rows after the last typed set', () => {
         const blank = { intensity: { value: '', unit: 'kg' }, reps: { value: '', unit: '회' } };

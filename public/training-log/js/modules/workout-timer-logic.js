@@ -56,6 +56,21 @@ export function restoreSession(raw, today) {
     if (raw.date !== today && raw.done === 0) return null;
     return withNextSet({ ...raw, planned: raw.planned || raw.sets.length }); // planned 없는 값 = 세트 수를 미리 정하던 이전 버전
 }
+// 목표 세트 수 = 시작할 때 채워져 있던 세트(지난 값 채우기 등). 1세트만 적었으면 목표 없이 센다.
+export const goalOf = session => (session.planned > 1 ? session.planned : 0);
+// 위쪽 동그라미: 한 세트(done)·목표를 넘긴 세트(over)·이번 세트(now)·남은 목표(todo)
+export function setDots(session) {
+    const goal = goalOf(session);
+    const dots = Array.from({ length: Math.max(session.done, goal) }, (_, i) => (i < session.done ? (goal && i >= goal ? 'over' : 'done') : i === session.done ? 'now' : 'todo'));
+    return goal ? dots : [...dots, 'now'];
+}
+export function progressText(session) {
+    const goal = goalOf(session);
+    if (!goal) return session.done ? `${session.done}세트 완료` : '첫 세트';
+    if (!session.done) return `목표 ${goal}세트`;
+    if (session.done < goal) return `${session.done} / ${goal}세트 완료`;
+    return session.done === goal ? `목표 ${goal}세트 완료!` : `${session.done}세트 완료 · 목표보다 +${session.done - goal}`;
+}
 // work: 세트 할 차례 / rest: 휴식 중. 끝은 사용자가 '운동 끝내기'로 정한다.
 export const phaseOf = (session, now) => (session.restEndAt && session.restEndAt > now ? 'rest' : 'work');
 export function completeSet(session, now) {
