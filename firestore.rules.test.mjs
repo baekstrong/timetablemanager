@@ -55,8 +55,8 @@ beforeEach(async () => {
     await setDoc(doc(db, 'entranceClasses', 'nov-open'), { date: '2099-11-07', isActive: true, closed: false, maxCapacity: 6, currentCount: 1 });
     await setDoc(doc(db, 'makeupRequests', 'm1'), { userName: '홍길동', status: 'active' });
     await setDoc(doc(db, 'records', 'rec1'), { userName: '홍길동' });
-    await setDoc(doc(db, 'posts', 'p1'), { authorName: '홍길동', title: 't' });
-    await setDoc(doc(db, 'posts', 'p1', 'comments', 'c1'), { authorName: '홍길동' });
+    await setDoc(doc(db, 'posts', 'p1'), { author: '홍길동', isCoach: false, category: 'free', pinned: false, title: 't', likes: [], commentCount: 0, deleted: false });
+    await setDoc(doc(db, 'posts', 'p1', 'comments', 'c1'), { author: '홍길동', isCoach: false, content: 'c', deleted: false });
   });
 });
 
@@ -161,9 +161,9 @@ describe('학생 본인(홍길동) — 앱이 쓰는 접근 허용, 코치권한
     await assertSucceeds(setDoc(doc(db, 'makeupRequests', 'm2'), { userName: '홍길동' }));
     await assertSucceeds(setDoc(doc(db, 'records', 'rec2'), { userName: '홍길동' }));
     await assertSucceeds(setDoc(doc(db, 'personalBests', '홍길동__스쿼트'), { userName: '홍길동' }));
-    await assertSucceeds(addDoc(collection(db, 'posts'), { authorName: '홍길동' }));
-    await assertSucceeds(updateDoc(doc(db, 'posts', 'p1'), { likes: 1 }));   // 좋아요(비작성자 update)
-    await assertSucceeds(setDoc(doc(db, 'posts', 'p1', 'comments', 'c2'), { authorName: '홍길동' }));
+    await assertSucceeds(addDoc(collection(db, 'posts'), { author: '홍길동', isCoach: false, category: 'free' }));
+    await assertSucceeds(updateDoc(doc(db, 'posts', 'p1'), { likes: ['홍길동'] }));
+    await assertSucceeds(setDoc(doc(db, 'posts', 'p1', 'comments', 'c2'), { author: '홍길동', isCoach: false }));
   });
 
   it('본인 users 문서에 티어/학년 필드 갱신 허용(merge)', async () => {
@@ -234,6 +234,69 @@ describe('메모·1RM·공식 기록 — 쓰기는 본인 또는 코치만', () 
     await assertFails(deleteDoc(doc(other(), 'personalBests', id)));
     await assertSucceeds(updateDoc(doc(coach(), 'personalBests', id), { note: 'x' }));
     await assertSucceeds(deleteDoc(doc(student(), 'personalBests', id)));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+describe('홀딩·결석·시간 변경·도장·게시판 — 본인과 코치만', () => {
+  const other = () => testEnv.authenticatedContext('uid-other', { name: '이학생', isCoach: false }).firestore();
+
+  it.each([['holdingRequests', 'active'], ['absenceRequests', 'active'], ['waitlistRequests', 'waiting']])('%s — 본인 신청·취소만', async (col, status) => {
+    const data = { studentName: '홍길동', status };
+    await assertFails(setDoc(doc(other(), col, 'a'), data));
+    await assertSucceeds(setDoc(doc(student(), col, 'a'), data));
+    await assertSucceeds(getDoc(doc(other(), col, 'a')));
+    await assertFails(updateDoc(doc(other(), col, 'a'), { status: 'cancelled' }));
+    await assertFails(updateDoc(doc(student(), col, 'a'), { studentName: '이학생' }));
+    await assertSucceeds(updateDoc(doc(student(), col, 'a'), { status: 'cancelled' }));
+    await assertFails(updateDoc(doc(student(), col, 'a'), { status }));
+    await assertFails(deleteDoc(doc(student(), col, 'a')));
+    await assertSucceeds(deleteDoc(doc(coach(), col, 'a')));
+  });
+
+  it('시간 변경은 코치가 승인한 뒤에만 수락할 수 있다', async () => {
+    const ref = db => doc(db, 'waitlistRequests', 'w');
+    await setDoc(ref(student()), { studentName: '홍길동', status: 'waiting' });
+    await assertFails(updateDoc(ref(student()), { status: 'notified' }));
+    await assertFails(updateDoc(ref(student()), { status: 'accepted' }));
+    await assertSucceeds(updateDoc(ref(coach()), { status: 'notified' }));
+    await assertSucceeds(updateDoc(ref(student()), { status: 'accepted' }));
+  });
+
+  it('도장은 코치가 찍고 본인은 확인만 한다', async () => {
+    const ref = db => doc(db, 'monthlyStamps', '홍길동__2026-12');
+    await assertFails(setDoc(ref(student()), { userName: '홍길동', grade: 'great' }));
+    await assertSucceeds(setDoc(ref(coach()), { userName: '홍길동', grade: 'good', seenByStudent: false }));
+    await assertFails(updateDoc(ref(student()), { grade: 'great' }));
+    await assertFails(updateDoc(ref(other()), { seenByStudent: true }));
+    await assertSucceeds(updateDoc(ref(student()), { seenByStudent: true }));
+  });
+
+  it.each(['exercises', 'studentTerminations', 'freeWorkoutAttendance', 'freeWorkoutRoster'])('%s — 코치만 쓴다', async col => {
+    await assertFails(setDoc(doc(student(), col, 'x'), { studentName: '홍길동' }));
+    await assertSucceeds(setDoc(doc(coach(), col, 'x'), { studentName: '홍길동' }));
+    await assertSucceeds(getDoc(doc(student(), col, 'x')));
+  });
+
+  it('남의 글·댓글은 내 좋아요와 댓글 수만 바꿀 수 있다', async () => {
+    const post = db => doc(db, 'posts', 'p1');
+    const comment = db => doc(db, 'posts', 'p1', 'comments', 'c1');
+    for (const ref of [post, comment]) {
+      await assertFails(updateDoc(ref(other()), { content: 'x' }));
+      await assertFails(updateDoc(ref(other()), { deleted: true }));
+      await assertFails(updateDoc(ref(other()), { likes: ['홍길동'] }));
+      await assertSucceeds(updateDoc(ref(other()), { likes: ['이학생'] }));
+      await assertSucceeds(updateDoc(ref(student()), { content: 'x' }));
+      await assertSucceeds(updateDoc(ref(coach()), { deleted: true }));
+    }
+    await assertSucceeds(updateDoc(post(other()), { commentCount: 1 }));
+    await assertFails(updateDoc(post(other()), { commentCount: 9 }));
+  });
+
+  it.each([{ author: '이학생' }, { isCoach: true }, { category: 'notice' }, { category: 'column' }, { pinned: true }])('수강생은 사칭·공지·고정 글을 쓸 수 없다 %o', async change => {
+    const data = { author: '홍길동', isCoach: false, category: 'free', pinned: false, ...change };
+    await assertFails(addDoc(collection(student(), 'posts'), data));
+    await assertSucceeds(addDoc(collection(coach(), 'posts'), data));
   });
 });
 

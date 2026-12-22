@@ -136,11 +136,46 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/recruitmentMonths/$(request.resource.data.recruitmentMonth)).data.status == 'open';
     }
 
-    // ── 게시판: 인증 사용자 read/write. 좋아요·soft delete 때문에 작성자 세분화는 후순위(YAGNI) ──
+    // ── 게시판(2026-12-22): 조회는 로그인한 사람 전체. 글·댓글 작성·수정·삭제는 작성자 또는 코치만. ──
+    // 수강생은 코치 표시(isCoach)·공지/칼럼·상단 고정을 스스로 달 수 없다.
+    // 남의 글에는 '내 이름의 좋아요'와 댓글 수(±1, 댓글 작성·삭제와 함께 쓰임)만 바꿀 수 있다.
+    function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function onlyMyLike() {
+      let before = resource.data.get('likes', []).toSet();
+      let after = request.resource.data.get('likes', []).toSet();
+      return signedIn() && changedKeys().hasOnly(['likes'])
+        && after.difference(before).hasOnly([request.auth.token.name])
+        && before.difference(after).hasOnly([request.auth.token.name]);
+    }
+    function notRestored() {
+      return !changedKeys().hasAny(['deleted']) || request.resource.data.deleted == true;
+    }
     match /posts/{postId} {
-      allow read, create, update, delete: if signedIn();
+      allow read: if signedIn();
+      allow create: if isCoach() || (isSelf(request.resource.data.author)
+        && request.resource.data.isCoach == false
+        && !(request.resource.data.category in ['notice', 'column'])
+        && request.resource.data.get('pinned', false) == false
+        && request.resource.data.get('likes', []).size() == 0
+        && request.resource.data.get('commentCount', 0) == 0);
+      allow update: if isCoach() || onlyMyLike()
+        || (isSelf(resource.data.author)
+          && changedKeys().hasOnly(['title', 'content', 'images', 'pinned', 'deleted', 'updatedAt'])
+          && (!changedKeys().hasAny(['pinned']) || request.resource.data.pinned == false)
+          && notRestored())
+        || (signedIn() && changedKeys().hasOnly(['commentCount'])
+          && request.resource.data.commentCount - resource.data.get('commentCount', 0) in [1, -1]);
+      allow delete: if isCoach();
       match /comments/{commentId} {
-        allow read, create, update, delete: if signedIn();
+        allow read: if signedIn();
+        allow create: if isCoach() || (isSelf(request.resource.data.author)
+          && request.resource.data.isCoach == false
+          && request.resource.data.get('likes', []).size() == 0);
+        allow update: if isCoach() || onlyMyLike()
+          || (isSelf(resource.data.author)
+            && changedKeys().hasOnly(['content', 'image', 'deleted', 'updatedAt'])
+            && notRestored());
+        allow delete: if isCoach();
       }
     }
 
@@ -197,15 +232,52 @@ service cloud.firestore {
       allow delete: if isCoach() || (signedIn() && resource == null) || isSelf(resource.data.userName);
     }
 
+    // 홀딩·결석·시간표 변경 대기(2026-12-22): 신청은 본인 이름으로만, 이후 본인은 정해진 상태 변경만. 나머지는 코치.
+    // ⚠️ 이 아래 컬렉션들도 generic 목록에 다시 넣지 말 것 — OR 시맨틱으로 잠금이 뚫린다.
+    match /holdingRequests/{id} {
+      allow read: if signedIn();
+      allow create: if isCoach() || (isSelf(request.resource.data.studentName) && request.resource.data.status == 'active');
+      // 본인: 시트 반영 표시(sheetsApplied)와 취소
+      allow update: if isCoach() || (isSelf(resource.data.studentName)
+        && changedKeys().hasOnly(['status', 'sheetsApplied', 'updatedAt'])
+        && (!changedKeys().hasAny(['status']) || request.resource.data.status == 'cancelled'));
+      allow delete: if isCoach();
+    }
+    match /absenceRequests/{id} {
+      allow read: if signedIn();
+      allow create: if isCoach() || (isSelf(request.resource.data.studentName) && request.resource.data.status == 'active');
+      allow update: if isCoach() || (isSelf(resource.data.studentName)
+        && changedKeys().hasOnly(['status']) && request.resource.data.status == 'cancelled');
+      allow delete: if isCoach();
+    }
+    // 시간표 변경 대기: 승인(notified)은 코치만. 본인은 취소·거절, 그리고 코치가 승인한 것의 수락만.
+    match /waitlistRequests/{id} {
+      allow read: if signedIn();
+      allow create: if isCoach() || (isSelf(request.resource.data.studentName) && request.resource.data.status == 'waiting');
+      allow update: if isCoach() || (isSelf(resource.data.studentName)
+        && changedKeys().hasOnly(['status', 'respondedAt', 'updatedAt'])
+        && (request.resource.data.status == 'cancelled'
+          || (resource.data.status == 'notified' && request.resource.data.status == 'accepted')));
+      allow delete: if isCoach();
+    }
+    // 월간 도장: 코치가 찍고, 수강생은 본인 도장의 '확인함' 표시만.
+    match /monthlyStamps/{id} {
+      allow read: if signedIn();
+      allow create, delete: if isCoach();
+      allow update: if isCoach() || (isSelf(resource.data.userName) && changedKeys().hasOnly(['seenByStudent']));
+    }
+    // 코치만 쓰는 컬렉션
+    match /exercises/{id} { allow read: if signedIn(); allow write: if isCoach(); }
+    match /studentTerminations/{id} { allow read: if signedIn(); allow write: if isCoach(); }
+    match /freeWorkoutAttendance/{id} { allow read: if signedIn(); allow write: if isCoach(); }
+    match /freeWorkoutRoster/{id} { allow read: if signedIn(); allow write: if isCoach(); }
+
     // ── 운영 + 훈련일지 컬렉션: 인증 사용자 read/write, 비인증 전면 차단 ──
-    // ponytail: 우선 signedIn 으로 개방(락아웃 0 최우선). 소유자 단위 강화는 악용 시 별도 과제.
+    // 보강·보강 대기는 맞교환·다음 순번 안내로 남의 문서도 써야 해 소유자 제한을 못 걸었다(별도 설계 필요).
     // ⚠️ userSecrets/users 는 이 목록에 없어야 함(있으면 OR 시맨틱으로 위 차단이 뚫림).
     match /{collection}/{docId} {
       allow read, write: if signedIn() && collection in [
-        'makeupRequests', 'holdingRequests', 'absenceRequests', 'waitlistRequests', 'makeupWaitlists',
-        'studentTerminations', 'monthlyStamps',
-        'freeWorkoutAttendance', 'freeWorkoutRoster',
-        'exercises'
+        'makeupRequests', 'makeupWaitlists'
       ];
     }
   }

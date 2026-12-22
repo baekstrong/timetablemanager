@@ -489,7 +489,13 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - 운영 배포: ruleset `d84d8ed1-42c3-421b-912f-6026157d6a9b`(이전 `c7fc6f6f-…`에 이 변경만 병합), Rules API 53건·readback 일치·테스트 계정 실측 통과. 저장소와 운영의 다른 차이(휴일·휴강·입학반·FAQ·studentMeta·lockedSlots·studentCountSnapshots 쓰기)는 미배포 그대로.
 - Rules API `:test`에서 없는 문서는 `resource`를 생략하지 말고 `null`로 줄 것(생략하면 Null value error).
 - **메모·1RM·공식 기록도 같은 제한 (같은 날 후속)**: `pinnedMemos`·`archivedMemos`·`coachPinnedMemos`·`oneRMRecords`는 문서 id(이름)의 본인 또는 코치만 쓰고, `userName` 필드가 있으면 문서 id와 같아야 한다. `coachPinnedMemos`는 수강생이 체크리스트 완료·삭제를 하므로 본인 쓰기를 막지 말 것. `personalBests`는 `userName` 본인 또는 코치이며, 생성 때 문서 id 앞부분(`이름__`)도 본인이어야 한다(남의 id 선점으로 등록을 막는 것 방지 — `buildPRDocId` 형식을 바꾸면 규칙도 같이 고칠 것). 조회는 로그인한 사람 전체. 운영 ruleset `308fefe1-2565-4730-bbe5-2b9b26a0d145`, Rules API 202건·readback·테스트 계정 실측 통과.
-- 남은 과제: generic 목록의 보강·홀딩·결석·대기·자율운동·월간 도장·운동 종목·수강 종료 기록과 게시판은 아직 로그인한 누구나 쓸 수 있다(보강·대기는 맞교환·다음 순번 안내로 남의 문서도 써야 해 별도 설계 필요). 본인 메모에 넣은 악성 문구는 규칙으로 못 막으므로 화면에서 막는다(아래).
+- **홀딩·결석·시간표 변경 대기·도장·게시판도 제한 (같은 날 후속)**: 조회는 로그인한 사람 전체 그대로, 코치는 전부 가능. 수강생은 아래만 쓸 수 있으니 **수강생 쓰기에 새 필드·상태를 넣으면 규칙의 `hasOnly` 목록도 같이 고칠 것**(안 그러면 운영에서 permission-denied).
+  - `holdingRequests`: 본인 이름으로 신청, `sheetsApplied` 표시, 취소. `absenceRequests`: 본인 신청·취소. 취소분 되살리기·삭제 불가.
+  - `waitlistRequests`: 본인 신청·취소, 코치가 `notified`로 바꾼 것의 수락(`accepted`)만.
+  - `monthlyStamps`: 본인 도장의 `seenByStudent`만. `exercises`·`studentTerminations`·`freeWorkoutAttendance`·`freeWorkoutRoster`: 코치만.
+  - `posts`·`comments`: 작성자만 수정·삭제 표시(완전 삭제는 코치). 수강생은 `author`==본인·`isCoach:false`, 공지·칼럼·상단 고정 불가. 남의 글·댓글은 본인 이름의 좋아요, 글은 `commentCount` ±1만.
+  - 운영 ruleset `f5fd6943-23b7-4e9b-a446-8d7105d07ae0`, Rules API 535건·readback·테스트 계정 실측 36건 통과.
+- 남은 과제: `makeupRequests`·`makeupWaitlists`는 맞교환·다음 순번 안내로 수강생 앱이 남의 문서도 써야 해 아직 로그인한 누구나 쓸 수 있다(막으려면 이 처리를 서버로 옮겨야 함). 글의 `commentCount`는 댓글 없이도 ±1 바꿀 수 있다. 본인 메모에 넣은 악성 문구는 규칙으로 못 막으므로 화면에서 막는다(아래).
 - **훈련일지 화면의 저장형 스크립트 삽입 차단 (같은 날 후속)**: 수강생 메모·종목명·코멘트·세트 값이 코치 화면(`coach.js` 메모 카드·전체 기록 카드·수강생 칩)과 `records.js`(기록 카드 세트·수정 창·코치 메모 대시보드·메모 보관함)에 이스케이프 없이 그려져, 수강생이 메모에 넣은 코드가 코치 권한으로 실행됐다. 저장된 값은 모두 `escCoach`/`escapeHTML`/`esc`로 감싸고, 인라인 핸들러에는 값을 끼워 넣지 말고 `data-*` 속성 + `this.dataset`으로 넘길 것(HTML 이스케이프만으로는 `onclick` 안의 JS 문자열을 못 막는다). 회귀 `stored-xss.test.js`, 캐시 `20261222-escape`(ui/records/auth/coach/main).
 
 ### 문자·캘린더 서버 함수 잠금 (2026-11-04)
