@@ -471,16 +471,16 @@ body.workout-timer-docked { padding-bottom:150px; }
 #workoutTimerDots .done i { background:#327AB8; border-color:#327AB8; color:#fff; }
 #workoutTimerDots button[aria-pressed=true] i { outline:2px solid #329BE7; outline-offset:2px; }
 .workout-timer-body>* { flex-shrink:0; }
-.workout-timer-main { flex:1 0 auto; padding:6px 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:190px; width:100%; }
+.workout-timer-main { flex:1 0 auto; padding:6px 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-height:190px; width:100%; }
 #workoutTimerLabel { font-size:16px; font-weight:700; color:rgba(0,0,0,.6); }
 #workoutTimerBig { font-size:clamp(34px,11vw,52px); font-weight:800; line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-#workoutTimerPanel[data-phase=rest] #workoutTimerBig { font-size:clamp(72px,26vw,120px); }
+#workoutTimerPanel[data-phase=rest] #workoutTimerBig { font-size:clamp(72px,22vw,110px); }
 #workoutTimerPanel[data-phase=over] #workoutTimerLabel { padding:8px 16px; border-radius:8px; background:#329BE7; color:#fff; font-size:18px; }
 #workoutTimerNext { min-height:22px; font-size:14px; color:rgba(0,0,0,.6); }
 #workoutTimerAdjust { display:flex; gap:10px; }
 #workoutTimerAdjust button { min-width:84px; border:1px solid #EFEFF0; border-radius:8px; background:#fff; font-weight:700; font-size:14px; }
-#workoutTimerEdit { width:100%; padding:12px; border:1px solid #EFEFF0; border-radius:8px; }
-#workoutTimerEdit p { font-size:12px; color:rgba(0,0,0,.6); margin-bottom:8px; }
+#workoutTimerEdit { width:100%; padding:8px 12px; border:1px solid #EFEFF0; border-radius:8px; }
+#workoutTimerEdit p { font-size:12px; color:rgba(0,0,0,.6); margin-bottom:6px; }
 #workoutTimerEdit div { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:14px; font-weight:700; }
 #workoutTimerEdit input { width:84px; min-height:44px; border:1px solid #EFEFF0; border-radius:8px; text-align:center; font-size:18px; font-weight:700; }
 .workout-timer-intensity { display:flex; align-items:center; gap:6px; }
@@ -488,13 +488,16 @@ body.workout-timer-docked { padding-bottom:150px; }
 .workout-timer-sound { justify-content:center; margin:0; }
 #workoutTimerPanelRestRow { margin-bottom:2px; }
 #workoutTimerPanelListen { background:none; color:#327AB8; font-size:12px; padding:0 8px; }
+#workoutTimerMemoRow { display:flex; gap:6px; width:100%; margin:8px 0 6px; }
+#workoutTimerMemo { flex:1; min-width:0; min-height:44px; padding:0 12px; border:1px solid #329BE74D; border-radius:8px; background:#fff; font-size:16px; }
+#workoutTimerMemoAdd { flex:none; min-width:60px; padding:0 12px; border-radius:8px; background:#329BE7; color:#fff; font-size:13px; font-weight:700; }
 #workoutTimerEditDone { background:none; color:#327AB8; font-size:13px; font-weight:700; padding:0 14px; }
 #workoutTimerUndo { background:none; color:rgba(0,0,0,.6); font-size:13px; padding:0 14px; }
 #workoutTimerPanel[data-phase=rest] #workoutTimerUndo { border:1px solid #329BE7; border-radius:8px; background:#fff; color:#327AB8; font-size:14px; font-weight:700; padding:0 16px; }
 #workoutTimerPanel footer { flex:none; width:100%; max-width:520px; margin:0 auto; padding:8px 20px calc(12px + env(safe-area-inset-bottom,0px)); }
-#workoutTimerMain { width:100%; min-height:72px!important; border-radius:12px; background:#329BE7; color:#fff; font-size:20px; font-weight:800; }
+#workoutTimerMain { width:100%; min-height:62px!important; border-radius:12px; background:#329BE7; color:#fff; font-size:20px; font-weight:800; }
 #workoutTimerPanel[data-phase=rest] #workoutTimerMain { background:#fff; border:1px solid #329BE7; color:#327AB8; }
-#workoutTimerFinish { width:100%; min-height:52px!important; margin-top:8px; border:1px solid #242428; border-radius:12px; background:#fff; color:#242428; font-size:16px; font-weight:700; }
+#workoutTimerFinish { width:100%; min-height:48px!important; margin-top:8px; border:1px solid #242428; border-radius:12px; background:#fff; color:#242428; font-size:16px; font-weight:700; }
 #workoutTimerPanel[data-phase=rest] #workoutTimerFinish { background:#242428; color:#fff; }
 #workoutTimerStop { display:block; margin:4px auto 0; background:none; font-size:13px; color:rgba(0,0,0,.6); padding:0 14px; }
 #workoutTimerBar { position:fixed; left:10px; right:10px; bottom:calc(88px + env(safe-area-inset-bottom,0px)); z-index:6; max-width:700px; margin:0 auto; min-height:48px; padding:8px 14px; border-radius:12px; background:#242428; color:#fff; font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; cursor:pointer; }

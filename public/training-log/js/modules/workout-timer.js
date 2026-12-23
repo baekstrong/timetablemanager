@@ -186,6 +186,7 @@ function endSession() {
     ticker = null;
     letSleep();
     stopRinging();
+    if ($('workoutTimerMemo')) $('workoutTimerMemo').value = ''; // 다음 종목으로 넘어가지 않게
     setSession(null);
 }
 
@@ -258,7 +259,25 @@ function stopWithoutSaving() {
 }
 function finishAndSave() {
     if (!session?.done || saving || askBlankIntensity(session.done)) return;
-    if (confirm(`${session.done}세트로 운동을 끝내고 저장할까요?`)) saveSets(session.done);
+    if (confirm(`${session.done}세트로 운동을 끝내고 저장할까요?`)) {
+        addMemo(); // 적어만 두고 추가를 안 누른 메모도 남긴다
+        saveSets(session.done);
+    }
+}
+
+// 훈련일지의 '내 운동 메모'에 한 줄 추가한다. 저장은 기존 addMemoItem(records.js) 그대로.
+let memoAddedTimer = null;
+function addMemo() {
+    const input = $('workoutTimerMemo');
+    const text = input?.value.trim();
+    if (!text || !session || !window.addMemoItem) return false;
+    window.addMemoItem(session.exercise, text);
+    input.value = '';
+    const button = $('workoutTimerMemoAdd');
+    button.textContent = '추가됨 ✓';
+    clearTimeout(memoAddedTimer);
+    memoAddedTimer = setTimeout(() => { button.textContent = '추가'; }, 2000);
+    return true;
 }
 
 // ── 입력칸 아래 시작 카드 ──
@@ -344,6 +363,7 @@ function ensurePanel() {
             </div>
             <div id="workoutTimerEdit"></div>
             <button type="button" id="workoutTimerEditDone">수정 마치기</button>
+            <div id="workoutTimerMemoRow"><input type="text" id="workoutTimerMemo" maxlength="200" placeholder="메모 한 줄 추가" aria-label="내 운동 메모 한 줄 추가"><button type="button" id="workoutTimerMemoAdd">추가</button></div>
             <div class="workout-timer-rest workout-timer-sound" id="workoutTimerPanelRestRow">
                 <label for="workoutTimerPanelRest">휴식 시간</label>
                 <select id="workoutTimerPanelRest">${restOptions()}</select>
@@ -389,6 +409,10 @@ function ensurePanel() {
     $('workoutTimerPanelSound').addEventListener('change', pickSound);
     $('workoutTimerPanelListen').addEventListener('click', ring);
     $('workoutTimerEditDone').addEventListener('click', () => pickSet(null));
+    $('workoutTimerMemoAdd').addEventListener('click', () => { if (!addMemo()) $('workoutTimerMemo').focus(); });
+    $('workoutTimerMemo').addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); addMemo(); }
+    });
     $('workoutTimerStop').addEventListener('click', stopWithoutSaving);
     $('workoutTimerFinish').addEventListener('click', finishAndSave);
     $('workoutTimerAdjust').addEventListener('click', event => {
@@ -526,6 +550,7 @@ function drawPanel() {
     $('workoutTimerLabel').textContent = phase === 'rest' ? (soundBlocked() ? '휴식 중 · 화면을 누르면 소리가 켜져요' : sleepy ? '휴식 중 · 화면이 꺼지지 않게 해주세요' : '휴식 중') : restOver ? `휴식 끝! ${session.done + 1}세트 시작하세요` : `${session.done + 1}세트`;
     $('workoutTimerAdjust').hidden = phase !== 'rest';
     $('workoutTimerEditDone').hidden = picked === null;
+    $('workoutTimerMemoRow').hidden = !session.done;
     $('workoutTimerUndo').hidden = !session.done || picked !== null;
     $('workoutTimerUndo').textContent = phase === 'rest' ? `↺ 타이머 초기화 · ${session.done}세트 다시 하기` : `${session.done}세트 완료 취소`;
     $('workoutTimerFinish').hidden = !session.done;
