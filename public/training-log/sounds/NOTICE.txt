@@ -2,4 +2,4 @@ elara.m4a, titan.m4a
 Copyright (C) The Android Open Source Project
 Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE-2.0.txt)
 Source: https://android.googlesource.com/platform/frameworks/base (data/sounds/notifications/material/ogg/Elara.ogg, Titan.ogg)
-Changes: repeated three times, trimmed to 3.4 seconds, loudness adjusted, converted to AAC.
+Changes: repeated three times, trimmed to 3.4 seconds, low frequencies reduced, level adjusted (Titan: layered with a copy one octave higher), converted to AAC.
