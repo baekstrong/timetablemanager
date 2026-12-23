@@ -4,6 +4,8 @@
 import { state } from '../state.js';
 import { renderSets, sanitizeSet } from './sets.js?v=20260925-student-ux';
 import { isRegisteredExercise } from './admin.js?v=20260925-student-ux';
+import { memoItems, memoListHTML } from '../ui.js?v=20261222-escape';
+import { coachChecklistListHTML } from './coach-checklist-card.js?v=20261105-record-coach-checklist';
 import { cloneSets, escapeHTML, localDate, setSummary } from './student-workspace-logic.js?v=20260925-student-ux';
 import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, blankIntensityIndex, changeIntensityUnit, changeRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, fillFollowing, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261223-timer-unit-2';
 import { ALARM_SOUNDS, alarmFile, findAlarmSound, loadAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-15';
@@ -273,11 +275,29 @@ function addMemo() {
     if (!text || !session || !window.addMemoItem) return false;
     window.addMemoItem(session.exercise, text);
     input.value = '';
-    const button = $('workoutTimerMemoAdd');
-    button.textContent = '추가됨 ✓';
+    $('workoutTimerMemoDone').textContent = '✓ 메모가 추가됐어요';
     clearTimeout(memoAddedTimer);
-    memoAddedTimer = setTimeout(() => { button.textContent = '추가'; }, 2000);
+    memoAddedTimer = setTimeout(() => { $('workoutTimerMemoDone').textContent = ''; }, 2500);
+    drawMemos();
     return true;
+}
+// 메모 보기 — 기록 카드와 같은 읽기 전용 목록. 고치기·체크는 훈련일지 메모 카드에서 한다.
+const pinnedMemo = () => state.pinnedExercises.find(memo => memo.exercise === session.exercise);
+function drawMemos() {
+    const pinned = pinnedMemo();
+    const count = memoItems(pinned).length;
+    $('workoutTimerMemoOpen').textContent = count ? `메모 보기 ${count}` : '메모 보기';
+    if ($('workoutTimerMemoSheet').hidden) return;
+    $('workoutTimerMemoTitle').textContent = `${session.exercise} 메모`;
+    $('workoutTimerMemoList').innerHTML = coachChecklistListHTML(state.coachPinnedMemos, session.exercise) + memoListHTML(pinned)
+        || '<p>아직 남긴 메모가 없어요.</p>';
+}
+function showMemos(open) {
+    const sheet = $('workoutTimerMemoSheet');
+    if (!session || sheet.hidden === !open) return;
+    sheet.hidden = !open;
+    drawMemos();
+    $(open ? 'workoutTimerMemoClose' : 'workoutTimerMemoOpen').focus({ preventScroll: true });
 }
 
 // ── 입력칸 아래 시작 카드 ──
@@ -351,7 +371,7 @@ function ensurePanel() {
     panel.setAttribute('aria-labelledby', 'workoutTimerTitle');
     panel.innerHTML = `
         <div class="workout-timer-body">
-            <header><h2 id="workoutTimerTitle"></h2><button type="button" id="workoutTimerMinimize">접기</button></header>
+            <header><h2 id="workoutTimerTitle"></h2><button type="button" id="workoutTimerMemoOpen" aria-haspopup="dialog"></button><button type="button" id="workoutTimerMinimize">접기</button></header>
             <p id="workoutTimerProgress"></p>
             <div id="workoutTimerDots" role="group" aria-label="고칠 세트 선택"></div>
             <div class="workout-timer-main">
@@ -363,7 +383,7 @@ function ensurePanel() {
             </div>
             <div id="workoutTimerEdit"></div>
             <button type="button" id="workoutTimerEditDone">수정 마치기</button>
-            <div id="workoutTimerMemoRow"><input type="text" id="workoutTimerMemo" maxlength="200" placeholder="메모 한 줄 추가" aria-label="내 운동 메모 한 줄 추가"><button type="button" id="workoutTimerMemoAdd">추가</button></div>
+            <div id="workoutTimerMemoRow"><input type="text" id="workoutTimerMemo" maxlength="200" placeholder="메모 한 줄 추가" aria-label="내 운동 메모 한 줄 추가"><button type="button" id="workoutTimerMemoAdd">추가</button><p id="workoutTimerMemoDone" role="status"></p></div>
             <div class="workout-timer-rest workout-timer-sound" id="workoutTimerPanelRestRow">
                 <label for="workoutTimerPanelRest">휴식 시간</label>
                 <select id="workoutTimerPanelRest">${restOptions()}</select>
@@ -379,7 +399,10 @@ function ensurePanel() {
             <button type="button" id="workoutTimerMain"></button>
             <button type="button" id="workoutTimerFinish"></button>
             <button type="button" id="workoutTimerStop">기록 없이 끝내기</button>
-        </footer>`;
+        </footer>
+        <div id="workoutTimerMemoSheet" role="dialog" aria-modal="true" aria-labelledby="workoutTimerMemoTitle" hidden>
+            <div><h3 id="workoutTimerMemoTitle"></h3><div id="workoutTimerMemoList"></div><button type="button" id="workoutTimerMemoClose">닫기</button></div>
+        </div>`;
     const bar = document.createElement('button');
     bar.type = 'button';
     bar.id = 'workoutTimerBar';
@@ -413,6 +436,9 @@ function ensurePanel() {
     $('workoutTimerMemo').addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); addMemo(); }
     });
+    $('workoutTimerMemoOpen').addEventListener('click', () => showMemos(true));
+    $('workoutTimerMemoClose').addEventListener('click', () => showMemos(false));
+    $('workoutTimerMemoSheet').addEventListener('click', event => { if (event.target === event.currentTarget) showMemos(false); });
     $('workoutTimerStop').addEventListener('click', stopWithoutSaving);
     $('workoutTimerFinish').addEventListener('click', finishAndSave);
     $('workoutTimerAdjust').addEventListener('click', event => {
@@ -428,7 +454,8 @@ function ensurePanel() {
         drawClock(Date.now());
     }, 0));
     panel.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && session) setSession({ ...session, minimized: true });
+        if (event.key === 'Escape' && !$('workoutTimerMemoSheet').hidden) showMemos(false);
+        else if (event.key === 'Escape' && session) setSession({ ...session, minimized: true });
     });
 }
 function applyRest(value) {
@@ -501,6 +528,7 @@ function draw() {
     if (panel) {
         const wasOpen = !panel.hidden && panel.dataset.ready;
         panel.hidden = !open;
+        if (!open) $('workoutTimerMemoSheet').hidden = true;
         $('workoutTimerBar').hidden = !session || open;
         panel.dataset.ready = '1';
         for (const id of ['app', 'bottomNav']) if ($(id)) $(id).inert = open;
@@ -544,6 +572,7 @@ function drawPanel() {
     $('workoutTimerTitle').textContent = session.exercise;
     $('workoutTimerProgress').textContent = progressText(session);
     drawSetButtons(now);
+    drawMemos();
     drawRest();
     const sound = $('workoutTimerPanelSound');
     if (sound !== document.activeElement) sound.value = chosenSound(); // 고르는 중에는 건드리지 않는다
