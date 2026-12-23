@@ -483,6 +483,8 @@ body.workout-timer-docked { padding-bottom:150px; }
 #workoutTimerEdit p { font-size:12px; color:rgba(0,0,0,.6); margin-bottom:8px; }
 #workoutTimerEdit div { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:14px; font-weight:700; }
 #workoutTimerEdit input { width:84px; min-height:44px; border:1px solid #EFEFF0; border-radius:8px; text-align:center; font-size:18px; font-weight:700; }
+.workout-timer-intensity { display:flex; align-items:center; gap:6px; }
+#workoutTimerEdit select { min-height:44px; border:1px solid #EFEFF0; border-radius:8px; background:#fff; padding:0 8px; font-size:16px; font-weight:700; }
 .workout-timer-sound { justify-content:center; margin:0; }
 #workoutTimerPanelRestRow { margin-bottom:2px; }
 #workoutTimerPanelListen { background:none; color:#327AB8; font-size:12px; padding:0 8px; }

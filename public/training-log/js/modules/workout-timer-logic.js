@@ -92,6 +92,31 @@ export function editSet(session, index, edited) {
         }),
     };
 }
+// 강도 단위 바꾸기(맨몸 → kg 등). 아직 안 한 뒤쪽 세트 중 강도가 같던 것도 함께 바꾼다 — 세트마다 다시 고치지 않게.
+// 맨몸이 아니면 값은 비워 두고, 입력을 마치면 fillFollowing이 뒤 세트를 채운다.
+export function changeIntensityUnit(session, index, unit) {
+    const old = session.sets[index].intensity;
+    if (old.unit === unit) return session;
+    const intensity = { value: unit === '맨몸' ? '맨몸' : '', unit };
+    return {
+        ...session,
+        sets: session.sets.map((set, i) => {
+            const follows = i > index && i >= session.done && set.intensity.unit === old.unit && set.intensity.value === old.value;
+            return i === index || follows ? { ...set, intensity: { ...intensity } } : set;
+        }),
+    };
+}
+const needsIntensity = set => set.intensity.unit !== '맨몸' && !set.intensity.value;
+export function fillFollowing(session) {
+    const sets = [];
+    for (const set of session.sets) {
+        const prev = sets.at(-1);
+        sets.push(prev && needsIntensity(set) && prev.intensity.unit === set.intensity.unit ? { ...set, intensity: { ...prev.intensity } } : set);
+    }
+    return { ...session, sets };
+}
+// 앞에서부터 count개 중 강도가 비어 있는 첫 세트. 없으면 -1.
+export const blankIntensityIndex = (session, count) => session.sets.slice(0, count).findIndex(needsIntensity);
 export function skipRest(session, now) {
     return { ...session, restEndAt: null, alarmed: true, lastActionAt: now };
 }

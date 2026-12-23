@@ -5,12 +5,13 @@ import { state } from '../state.js';
 import { renderSets, sanitizeSet } from './sets.js?v=20260925-student-ux';
 import { isRegisteredExercise } from './admin.js?v=20260925-student-ux';
 import { cloneSets, escapeHTML, localDate, setSummary } from './student-workspace-logic.js?v=20260925-student-ux';
-import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, changeRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261222-workout-timer-17';
+import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, blankIntensityIndex, changeIntensityUnit, changeRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, fillFollowing, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261223-timer-unit';
 import { ALARM_SOUNDS, alarmFile, findAlarmSound, loadAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-15';
 
 const TAP_GUARD_MS = 700;           // 단계가 막 바뀐 직후의 탭(더블탭, 휴식 종료 순간 '건너뛰기') 무시
 const AWAKE_LIMIT_MS = 15 * 60_000; // 방치하면 화면 켜짐 유지를 푼다
 const RING_RETRIES = 4;             // 소리가 안 나가면 약 1초마다 다시 튼다
+const INTENSITY_UNITS = ['kg', '높이', '맨몸', '자율']; // 입력칸(sets.js)과 같은 목록
 const LATE_ALARM_MS = 3_000;        // 이보다 늦게 울렸으면 화면이 꺼졌거나 다른 앱을 보던 중이었다
 const STALE_ALARM_MS = 60_000;      // 한참 지난 휴식은 다시 열었을 때 뒤늦게 울리지 않는다
 
@@ -203,6 +204,16 @@ export function startWorkoutTimer() {
     startTicking();
     keepAwake();
 }
+// 단위를 바꾸고 값을 안 적은 세트가 있으면 그 칸으로 데려가고 true.
+function askBlankIntensity(count) {
+    session = fillFollowing(session); // 아이폰은 버튼을 눌러도 입력칸 포커스가 남는다
+    const blank = blankIntensityIndex(session, count);
+    if (blank < 0) return false;
+    pickSet(blank);
+    alert(`${blank + 1}세트의 강도를 입력해주세요.`);
+    $('workoutTimerEdit').querySelector('input')?.focus();
+    return true;
+}
 function onMainButton() {
     const now = Date.now();
     if (!session || saving || now - phaseChangedAt < TAP_GUARD_MS) return;
@@ -212,6 +223,7 @@ function onMainButton() {
     if (phase === 'rest') { setSession(skipRest(session, now)); return; }
     // 직전 휴식 종료를 tick이 아직 처리하지 않았으면 버튼은 '건너뛰기'로 보였을 수 있다.
     if (shownPhase !== 'work') { draw(); return; }
+    if (askBlankIntensity(session.done + 1)) return;
     setSession(completeSet(session, now));
 }
 // 완료한 세트만 기존 입력칸에 채우고 평소의 '기록 저장'을 그대로 실행한다.
@@ -245,7 +257,7 @@ function stopWithoutSaving() {
     if (restore) { state.currentSets = restore; renderSets(); window.saveStudentDraft?.(); }
 }
 function finishAndSave() {
-    if (!session?.done || saving) return;
+    if (!session?.done || saving || askBlankIntensity(session.done)) return;
     if (confirm(`${session.done}세트로 운동을 끝내고 저장할까요?`)) saveSets(session.done);
 }
 
@@ -379,7 +391,13 @@ function ensurePanel() {
         if (delta && session) setSession(adjustRest(session, delta, Date.now()));
     });
     $('workoutTimerEdit').addEventListener('input', onEditInput);
-    $('workoutTimerEdit').addEventListener('focusout', () => setTimeout(() => { if (session) drawEdit(Date.now()); }, 0));
+    $('workoutTimerEdit').addEventListener('focusout', () => setTimeout(() => {
+        if (!session || $('workoutTimerEdit').contains(document.activeElement)) return;
+        session = fillFollowing(session);
+        write(sessionKey(), session);
+        drawEdit(Date.now());
+        drawClock(Date.now());
+    }, 0));
     panel.addEventListener('keydown', event => {
         if (event.key === 'Escape' && session) setSession({ ...session, minimized: true });
     });
@@ -402,6 +420,14 @@ function onEditInput(event) {
     const { field, index } = event.target.dataset;
     const old = session?.sets[index];
     if (!field || !old) return;
+    if (field === 'intensity.unit') {
+        session = changeIntensityUnit(session, Number(index), event.target.value);
+        write(sessionKey(), session);
+        drawEdit(Date.now(), true);
+        drawClock(Date.now());
+        $('workoutTimerEdit').querySelector('[data-field="intensity.value"]')?.focus();
+        return;
+    }
     const [group, key] = field.split('.');
     const edited = sanitizeSet({ ...old, [group]: { ...old[group], [key]: event.target.value } });
     if (event.target.value !== edited[group][key]) event.target.value = edited[group][key];
@@ -410,19 +436,20 @@ function onEditInput(event) {
     write(sessionKey(), session);
     drawClock(Date.now());
 }
-function drawEdit(now) {
+function drawEdit(now, force = false) {
     const edit = $('workoutTimerEdit');
-    if (!edit || edit.contains(document.activeElement)) return; // 입력 중이면 칸을 벗어난 뒤 갱신
+    if (!edit || (!force && edit.contains(document.activeElement))) return; // 입력 중이면 칸을 벗어난 뒤 갱신
     const index = shownSet(now);
     const set = session.sets[index];
     edit.dataset.index = index;
-    const field = (name, value, unit, numeric = true) => `<label><input type="text" inputmode="${numeric ? 'decimal' : 'text'}" data-field="${name}" data-index="${index}" value="${escapeHTML(value)}" aria-label="${index + 1}세트 ${escapeHTML(unit)}"> ${escapeHTML(unit)}</label>`;
+    const field = (name, value, unit) => `<label><input type="text" inputmode="decimal" data-field="${name}" data-index="${index}" value="${escapeHTML(value)}" aria-label="${index + 1}세트 ${escapeHTML(unit)}"> ${escapeHTML(unit)}</label>`;
     const { intensity, reps } = set;
     const title = picked !== null ? `${index + 1}세트 수정 중 · 고치면 바로 반영돼요`
         : `${phaseOf(session, now) === 'work' ? '' : '방금 한 '}${index + 1}세트 · 다르게 했다면 고쳐주세요`;
-    edit.innerHTML = `<p>${title}</p><div>${
-        intensity.unit === '맨몸' ? '<span>맨몸</span>' : field('intensity.value', intensity.value, intensity.unit, intensity.unit === 'kg')
-    }${reps.unit === '초 x 회' ? field('reps.value', reps.value, '초') + field('reps.count', reps.count || '', '회') : field('reps.value', reps.value, reps.unit)}</div>`;
+    const unitSelect = `<select data-field="intensity.unit" data-index="${index}" aria-label="${index + 1}세트 강도 단위">${INTENSITY_UNITS.map(unit => `<option ${unit === intensity.unit ? 'selected' : ''}>${unit}</option>`).join('')}</select>`;
+    edit.innerHTML = `<p>${title}</p><div><span class="workout-timer-intensity">${
+        intensity.unit === '맨몸' ? '' : `<input type="text" inputmode="${intensity.unit === 'kg' ? 'decimal' : 'text'}" data-field="intensity.value" data-index="${index}" value="${escapeHTML(intensity.value)}" aria-label="${index + 1}세트 강도(${intensity.unit})">`
+    }${unitSelect}</span>${reps.unit === '초 x 회' ? field('reps.value', reps.value, '초') + field('reps.count', reps.count || '', '회') : field('reps.value', reps.value, reps.unit)}</div>`;
 }
 function drawClock(now) {
     const phase = phaseOf(session, now);

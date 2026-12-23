@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjustRest, changeRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js';
+import { adjustRest, blankIntensityIndex, changeIntensityUnit, changeRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, fillFollowing, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js';
 
 const T = 1_000_000;
 const set = value => ({ intensity: { value, unit: 'kg' }, reps: { value: '8', unit: '회' } });
@@ -33,6 +33,20 @@ describe('workout timer', () => {
         // 더 앞의 세트로 돌아가 고치면 그 세트만 바뀐다
         const three = completeSet(completeSet(completeSet(start(1), T), T), T);
         expect(editSet(three, 0, set('60'))).toMatchObject({ done: 3, restEndAt: three.restEndAt, sets: ['60', '80', '80', '80'].map(set) });
+    });
+    it('switches a bodyweight timer to kg for the remaining sets', () => {
+        const body = { intensity: { value: '맨몸', unit: '맨몸' }, reps: { value: '1', unit: '회' } };
+        const session = createSession({ date: '2026-12-23', exercise: '복압', sets: Array.from({ length: 3 }, () => structuredClone(body)), restSec: 60 }, T);
+        const switched = changeIntensityUnit(session, 0, 'kg');
+        expect(blankIntensityIndex(switched, 1)).toBe(0); // 값을 적기 전에는 완료할 수 없다
+        const filled = fillFollowing(editSet(switched, 0, { ...body, intensity: { value: '0.5', unit: 'kg' } }));
+        expect(filled.sets.map(s => `${s.intensity.value}${s.intensity.unit}`)).toEqual(['0.5kg', '0.5kg', '0.5kg']);
+        expect(blankIntensityIndex(filled, 3)).toBe(-1);
+        // 이미 한 세트와 강도가 다르던 세트는 그대로 둔다
+        const later = changeIntensityUnit(completeSet(session, T), 1, 'kg');
+        expect(later.sets.map(s => s.intensity.unit)).toEqual(['맨몸', 'kg', 'kg']);
+        expect(fillFollowing(later).sets[1].intensity.value).toBe('');
+        expect(changeIntensityUnit(createSession({ ...session, sets: ['60', '70'].map(set) }, T), 0, '맨몸').sets[1]).toEqual(set('70'));
     });
     it('changes the rest time for this rest and the following ones', () => {
         const resting = completeSet(start(), T); // 120초 휴식
