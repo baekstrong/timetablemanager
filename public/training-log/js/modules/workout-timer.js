@@ -5,7 +5,7 @@ import { state } from '../state.js';
 import { renderSets, sanitizeSet } from './sets.js?v=20260925-student-ux';
 import { isRegisteredExercise } from './admin.js?v=20260925-student-ux';
 import { cloneSets, escapeHTML, localDate, setSummary } from './student-workspace-logic.js?v=20260925-student-ux';
-import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, blankIntensityIndex, changeIntensityUnit, changeRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, fillFollowing, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261223-timer-unit';
+import { REST_PRESETS, DEFAULT_REST, MIN_REST, MAX_REST, adjustRest, blankIntensityIndex, changeIntensityUnit, changeRest, clampRest, completeSet, createSession, editIndex, editSet, fillBlankSets, fillFollowing, formatClock, formatRest, phaseOf, progressText, restoreSession, setDots, shouldAlarm, skipRest, trimBlankTail, undoSet } from './workout-timer-logic.js?v=20261223-timer-unit-2';
 import { ALARM_SOUNDS, alarmFile, findAlarmSound, loadAlarm } from './workout-timer-sounds.js?v=20261222-workout-timer-15';
 
 const TAP_GUARD_MS = 700;           // 단계가 막 바뀐 직후의 탭(더블탭, 휴식 종료 순간 '건너뛰기') 무시
@@ -448,7 +448,7 @@ function drawEdit(now, force = false) {
         : `${phaseOf(session, now) === 'work' ? '' : '방금 한 '}${index + 1}세트 · 다르게 했다면 고쳐주세요`;
     const unitSelect = `<select data-field="intensity.unit" data-index="${index}" aria-label="${index + 1}세트 강도 단위">${INTENSITY_UNITS.map(unit => `<option ${unit === intensity.unit ? 'selected' : ''}>${unit}</option>`).join('')}</select>`;
     edit.innerHTML = `<p>${title}</p><div><span class="workout-timer-intensity">${
-        intensity.unit === '맨몸' ? '' : `<input type="text" inputmode="${intensity.unit === 'kg' ? 'decimal' : 'text'}" data-field="intensity.value" data-index="${index}" value="${escapeHTML(intensity.value)}" aria-label="${index + 1}세트 강도(${intensity.unit})">`
+        intensity.unit === '맨몸' ? '' : `<input type="text" inputmode="${intensity.unit === 'kg' ? 'decimal' : 'text'}" data-field="intensity.value" data-index="${index}" value="${escapeHTML(intensity.value)}" aria-label="${index + 1}세트 강도(${escapeHTML(intensity.unit)})">`
     }${unitSelect}</span>${reps.unit === '초 x 회' ? field('reps.value', reps.value, '초') + field('reps.count', reps.count || '', '회') : field('reps.value', reps.value, reps.unit)}</div>`;
 }
 function drawClock(now) {
