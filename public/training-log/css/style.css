@@ -490,6 +490,7 @@ body.workout-timer-docked { padding-bottom:150px; }
 #workoutTimerPanelListen { background:none; color:#327AB8; font-size:12px; padding:0 8px; }
 #workoutTimerEditDone { background:none; color:#327AB8; font-size:13px; font-weight:700; padding:0 14px; }
 #workoutTimerUndo { background:none; color:rgba(0,0,0,.6); font-size:13px; padding:0 14px; }
+#workoutTimerPanel[data-phase=rest] #workoutTimerUndo { border:1px solid #329BE7; border-radius:8px; background:#fff; color:#327AB8; font-size:14px; font-weight:700; padding:0 16px; }
 #workoutTimerPanel footer { flex:none; width:100%; max-width:520px; margin:0 auto; padding:8px 20px calc(12px + env(safe-area-inset-bottom,0px)); }
 #workoutTimerMain { width:100%; min-height:72px!important; border-radius:12px; background:#329BE7; color:#fff; font-size:20px; font-weight:800; }
 #workoutTimerPanel[data-phase=rest] #workoutTimerMain { background:#fff; border:1px solid #329BE7; color:#327AB8; }

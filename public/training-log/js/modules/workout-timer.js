@@ -340,10 +340,10 @@ function ensurePanel() {
                 <p id="workoutTimerBig"></p>
                 <p id="workoutTimerNext"></p>
                 <div id="workoutTimerAdjust"><button type="button" data-delta="-15">−15초</button><button type="button" data-delta="15">+15초</button></div>
+                <button type="button" id="workoutTimerUndo"></button>
             </div>
             <div id="workoutTimerEdit"></div>
             <button type="button" id="workoutTimerEditDone">수정 마치기</button>
-            <button type="button" id="workoutTimerUndo">방금 세트 취소</button>
             <div class="workout-timer-rest workout-timer-sound" id="workoutTimerPanelRestRow">
                 <label for="workoutTimerPanelRest">휴식 시간</label>
                 <select id="workoutTimerPanelRest">${restOptions()}</select>
@@ -368,7 +368,12 @@ function ensurePanel() {
     bar.addEventListener('click', () => { unlockSound(); if (session) setSession({ ...session, minimized: false }); });
     $('workoutTimerMinimize').addEventListener('click', () => { if (session) setSession({ ...session, minimized: true }); });
     $('workoutTimerMain').addEventListener('click', onMainButton);
-    $('workoutTimerUndo').addEventListener('click', () => { if (session && !saving) setSession(undoSet(session, Date.now())); });
+    $('workoutTimerUndo').addEventListener('click', () => {
+        // 초기화 직후 한 번 더 눌러 앞 세트까지 취소되는 것을 막는다.
+        if (!session || saving || Date.now() - phaseChangedAt < TAP_GUARD_MS) return;
+        stopRinging();
+        setSession(undoSet(session, Date.now()));
+    });
     $('workoutTimerDots').addEventListener('click', event => {
         const button = event.target.closest('button');
         if (button) pickSet(picked === Number(button.dataset.set) ? null : Number(button.dataset.set));
@@ -461,7 +466,7 @@ function drawClock(now) {
     const overClock = over === null ? '' : `+${formatClock(Math.floor(over / 1000) * 1000)}`;
     const text = (id, value) => { const element = $(id); if (element.textContent !== value) element.textContent = value; };
     text('workoutTimerBig', phase === 'rest' ? clock : setSummary(next));
-    text('workoutTimerNext', phase === 'rest' ? `다음 ${session.done + 1}세트 · ${setSummary(next)}` : over === null ? '' : `휴식 끝난 지 ${overClock}${late ? ' · 화면이 꺼지거나 다른 앱을 보면 바로 울리지 않아요' : ''}`);
+    text('workoutTimerNext', phase === 'rest' ? `다음 ${session.done + 1}세트 · ${setSummary(next)}` : over === null ? '세트를 끝낸 뒤 완료를 누르면 휴식이 시작돼요' : `휴식 끝난 지 ${overClock}${late ? ' · 화면이 꺼지거나 다른 앱을 보면 바로 울리지 않아요' : ''}`);
     text('workoutTimerBar', `${session.exercise} ${phase === 'rest' ? `${session.done}세트 완료 · 휴식 ${clock}` : `${session.done + 1}세트 · ${over === null ? '진행 중' : `휴식 끝 ${overClock}`}`}`);
 }
 function draw() {
@@ -522,6 +527,7 @@ function drawPanel() {
     $('workoutTimerAdjust').hidden = phase !== 'rest';
     $('workoutTimerEditDone').hidden = picked === null;
     $('workoutTimerUndo').hidden = !session.done || picked !== null;
+    $('workoutTimerUndo').textContent = phase === 'rest' ? `↺ 타이머 초기화 · ${session.done}세트 다시 하기` : `${session.done}세트 완료 취소`;
     $('workoutTimerFinish').hidden = !session.done;
     $('workoutTimerFinish').textContent = `운동 끝내기 · ${session.done}세트 저장`;
     $('workoutTimerMain').textContent = phase === 'rest' ? '휴식 건너뛰기' : `${session.done + 1}세트 완료`;
