@@ -23,6 +23,7 @@ it('코치홈 실제 복귀 이벤트는 60초·진행 중 중복을 막고 최�
     const context = vm.createContext({
         useEffect: effect => { cleanup = effect(); }, document, Date, setInterval, clearInterval, Promise,
         createVisibleTask, refreshRef, readCoachNotes,
+        readReviewRequests: vi.fn().mockResolvedValue({}), setReviewAsked: vi.fn(),
         setNotes, setNotesReady: vi.fn(), setError: vi.fn(), setNow: vi.fn(),
     });
     // 실제 컴포넌트의 mount effect를 실행한다. 읽기/쓰기 서비스 및 DOM은 대체한다.

@@ -15,6 +15,18 @@ export async function saveCoachNote(name, note) {
     }, { merge: true });
 }
 
+// 리뷰를 부탁한 수강생 {이름: 'YYYY-MM-DD'}. 한 번 부탁한 사람은 다시 띄우지 않는다. coachNotes라 코치만 읽고 쓴다.
+export async function readReviewRequests() {
+    const snapshot = await getDoc(doc(db, 'coachNotes', 'reviewRequests'));
+    return snapshot.exists() ? snapshot.data().map || {} : {};
+}
+
+export async function markReviewRequested(name, date) {
+    await setDoc(doc(db, 'coachNotes', 'reviewRequests'), {
+        map: { [name]: date }, updatedAt: serverTimestamp(),
+    }, { merge: true });
+}
+
 export async function confirmStudentPayment(student, date, method) {
     const sheet = student._foundSheetName;
     const row = student._rowIndex + 3;

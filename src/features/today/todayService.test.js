@@ -4,13 +4,17 @@ vi.mock('firebase/firestore', () => ({ doc: vi.fn((...parts) => parts.slice(1).j
 vi.mock('../../services/googleSheetsService', () => ({ readSheetData: vi.fn(), writeSheetData: vi.fn() }));
 import { setDoc } from 'firebase/firestore';
 import { readSheetData, writeSheetData } from '../../services/googleSheetsService';
-import { saveCoachNote, confirmStudentPayment } from './todayService';
+import { saveCoachNote, markReviewRequested, confirmStudentPayment } from './todayService';
 
 beforeEach(() => vi.clearAllMocks());
 describe('오늘 업무 저장 대상 보호', () => {
     it('다른 수강생 메모를 덮지 않고 훈련일지와 같은 보호 문서에 병합', async () => {
         await saveCoachNote('가상학생', ' 메모 ');
         expect(setDoc).toHaveBeenCalledWith('coachNotes/notes', { map: { 가상학생: '메모' }, updatedAt: 'timestamp' }, { merge: true });
+    });
+    it('리뷰 부탁 기록은 메모와 다른 코치 전용 문서에 그 사람만 병합', async () => {
+        await markReviewRequested('가상학생', '2026-12-24');
+        expect(setDoc).toHaveBeenCalledWith('coachNotes/reviewRequests', { map: { 가상학생: '2026-12-24' }, updatedAt: 'timestamp' }, { merge: true });
     });
     it('다른 결제월의 선택된 등록 J:L만 저장', async () => {
         readSheetData.mockResolvedValue([['가상학생', '', '', '', '', '', '', '', '', 'X']]);

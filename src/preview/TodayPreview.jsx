@@ -25,7 +25,7 @@ const lessons = [
 ];
 const coachGroups = [
     { id: 'end', title: '오늘 마지막 수업', items: [
-        { id: 'e1', title: '조동환(월5수5, 31) · 5교시', period: 5, type: 'renewal', name: '조동환', actionLabel: '재등록' },
+        { id: 'e1', title: '조동환(월5수5, 31) · 5교시', period: 5, type: 'renewal', name: '조동환', actionLabel: '재등록', description: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: '조동환', actionLabel: '리뷰 요청함' } },
         { id: 'e2', title: '박서연(월2수2, 31) · 2교시', period: 2, type: 'renewal', name: '박서연', actionLabel: '재등록' },
     ] },
     { id: 'pay', title: '미결제', items: [{ id: 'p1', title: '이귀정(월5수5, 31) · 5교시', period: 5, type: 'payment', name: '이귀정', actionLabel: '결제 확인' }] },
