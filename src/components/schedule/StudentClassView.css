@@ -124,3 +124,7 @@
 .student-class-wait-bar p strong { color:var(--text); }
 .student-class-wait-bar .student-class-actions { margin-top:10px; }
 .student-class-multi-wait { width:100%; margin-top:4px; border-color:var(--accent-30); color:var(--accent-hover); font-weight:700; background:var(--accent-10); }
+
+/* 보강 카드: 시간 변경을 한 줄로 크게, 취소·홀딩은 아래 줄 (2026-12-24) */
+.student-class-change-makeup { width:100%; margin-top:20px; }
+.student-class-actions.is-secondary { margin-top:8px; }

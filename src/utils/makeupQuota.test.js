@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getMakeupWeeklyLimit, countWeekMakeupUsage, hasMakeupQuotaLeft } from './makeupQuota';
+import { getMakeupWeeklyLimit, countWeekMakeupUsage, hasMakeupQuotaLeft, isFreeMakeupChange, canAffordMakeupChange } from './makeupQuota';
 
 describe('getMakeupWeeklyLimit', () => {
   it('uses the student weekly frequency as the makeup weekly limit', () => {
@@ -34,5 +34,25 @@ describe('hasMakeupQuotaLeft (자리 안내 직전 확인)', () => {
   });
   it('한도가 없는 예전 대기는 막지 않는다', () => {
     expect(hasMakeupQuotaLeft({}, [{ status: 'active' }, { status: 'active' }])).toBe(true);
+  });
+});
+
+describe('보강 시간 변경 (한 건당 첫 1번 무료)', () => {
+  const first = { status: 'cancelled' };
+  const changedOnce = { status: 'cancelled', freeChange: true };
+  const changedTwice = { status: 'active', freeChange: false };
+  it('첫 변경은 횟수에 넣지 않고 두 번째 변경부터 센다', () => {
+    expect(countWeekMakeupUsage([first, { ...changedOnce, status: 'active' }])).toBe(1);
+    expect(countWeekMakeupUsage([first, changedOnce, changedTwice])).toBe(2);
+  });
+  it('이미 바꾼 보강은 다시 무료가 되지 않는다', () => {
+    expect(isFreeMakeupChange({ status: 'active' })).toBe(true);
+    expect(isFreeMakeupChange(changedOnce)).toBe(false);
+    expect(isFreeMakeupChange(changedTwice)).toBe(false);
+  });
+  it('횟수를 다 썼어도 첫 변경은 되고 두 번째는 안 된다', () => {
+    expect(canAffordMakeupChange({ status: 'active' }, 2, 2)).toBe(true);
+    expect(canAffordMakeupChange(changedOnce, 2, 2)).toBe(false);
+    expect(canAffordMakeupChange(changedOnce, 1, 2)).toBe(true);
   });
 });

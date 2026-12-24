@@ -366,3 +366,23 @@ describe('코치(김코치) — 계정 쓰기 허용, 서버시크릿은 코치�
     await assertFails(setDoc(doc(db, 'userSecrets', '홍길동'), { hash: 'x' }));
   });
 });
+
+describe('보강 시간 변경 (2026-12-24)', () => {
+  const change = (db, id, name) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'makeupRequests', 'changed'), { studentName: name, status: 'active', changedFrom: id, freeChange: true });
+    batch.update(doc(db, 'makeupRequests', id), { status: 'cancelled', updatedAt: serverTimestamp() });
+    return batch.commit();
+  };
+  it('본인 보강은 새 보강 생성 + 기존 취소를 한 번에 할 수 있다', async () => {
+    await assertSucceeds(change(student(), 'm1', '홍길동'));
+  });
+  it('남의 보강이나 맞교환한 보강은 바꿀 수 없다', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'makeupRequests', 'theirs'), { studentName: '이학생', status: 'active' });
+      await setDoc(doc(ctx.firestore(), 'makeupRequests', 'swapped'), { studentName: '홍길동', status: 'active', swapWith: '이학생' });
+    });
+    await assertFails(change(student(), 'theirs', '홍길동'));
+    await assertFails(change(student(), 'swapped', '홍길동'));
+  });
+});
