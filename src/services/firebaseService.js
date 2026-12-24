@@ -340,7 +340,7 @@ export const createHoldingRequest = async (studentName, startDate, endDate, hold
             holdingDates: holdingDates || [],
             status: 'active',
             // 시트 반영 전. 시트 쓰기까지 성공해야 markHoldingSheetsApplied가 true로 바꾼다.
-            // 학생이 신청 직후 탭을 닫으면 시트 쓰기가 통째로 날아가는데(2026-08 강성준·김규연),
+            // 학생이 신청 직후 탭을 닫으면 시트 쓰기가 통째로 날아가는데(2026-08 수강생01·수강생04),
             // 이 플래그가 없으면 코치 쪽에서 영영 알 수 없다.
             sheetsApplied: false,
             updatedAt: serverTimestamp()

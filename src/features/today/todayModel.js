@@ -49,7 +49,7 @@ export function buildCoachTaskGroups({ lastDayStudents = [], delayedStudents = [
     const describe = (student, period) => `${student.name}(${student.schedule}${student.payment ? `, ${student.payment}` : ''})${period && period !== 999 ? ` · ${period}교시` : ''}`;
     const itemFor = (student, delayed) => {
         const period = delayed ? periodFor(student.name) : student.todayPeriod;
-        // 직전 등록으로 뜬 마지막 수업이면 미결제는 다음(미리) 등록 것이라 붙이지 않는다(2026-12-18 서동현).
+        // 직전 등록으로 뜬 마지막 수업이면 미결제는 다음(미리) 등록 것이라 붙이지 않는다(2026-12-18 수강생27).
         const unpaid = student.fromPrev ? null : unpaidByName.get(student.name);
         const askReview = reviewAsked && !reviewAsked[student.name] && student.registeredMonths >= REVIEW_MIN_MONTHS;
         return {

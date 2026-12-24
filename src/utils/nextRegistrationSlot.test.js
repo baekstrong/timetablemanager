@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextRegistrationSlotState } from './nextRegistrationSlot';
 
-// 이지연님 사례: 지금 화2목2(~12/10), 다음 등록을 시작 전에 월4수4금4로 계약변경(12/14 시작)
+// 수강생50님 사례: 지금 화2목2(~12/10), 다음 등록을 시작 전에 월4수4금4로 계약변경(12/14 시작)
 const base = { currentSchedule: '화2목2', nextSchedule: '월4수4금4', nextStartDate: '261214' };
 describe('다음 등록 시간표가 다른 칸', () => {
     it('다음 등록 시작 전에는 새 칸을 미리 잡은 자리로 본다', () => {

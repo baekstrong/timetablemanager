@@ -56,7 +56,7 @@ module.exports = async function saveContractChange(sheets, spreadsheetId, input)
     ? { numberValue: Number(value) } : { stringValue: String(value ?? '') } })) }];
   const fields = 'userEnteredValue,userEnteredFormat,dataValidation';
   // 표 아래에 미리 만들어 둔 빈 줄이 있으면 마지막 데이터 바로 아래 줄에 쓴다.
-  // appendCells는 시트 맨 끝(빈 줄 다음)에 붙여 50행처럼 동떨어진 곳에 들어갔다(2026-12-03 이지연님 사례).
+  // appendCells는 시트 맨 끝(빈 줄 다음)에 붙여 50행처럼 동떨어진 곳에 들어갔다(2026-12-03 수강생50님 사례).
   const firstEmpty = targetRows.length;
   if (Number(target.gridProperties?.rowCount) > firstEmpty) {
     requests.push({ updateCells: { range: { sheetId: target.sheetId, startRowIndex: firstEmpty, endRowIndex: firstEmpty + 1, startColumnIndex: 0, endColumnIndex: 18 }, rows, fields } });

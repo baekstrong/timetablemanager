@@ -285,7 +285,7 @@ export default function CoachSchedule({
                         }
                         return <span key={name} className="student-tag">{name}{isLastClass(name) && <span className="last-class">마지막</span>}{delayedReregNames.has(name) && <span className="rereg-x">재등록X</span>}{unpaid && <UnpaidBadge />}</span>;
                     })}
-                    {/* 보강은 지금(결제된) 등록의 수업이라 미결제를 붙이지 않는다 — 미결제는 미리 등록 행 때문일 수 있다(2026-12-18 서동현) */}
+                    {/* 보강은 지금(결제된) 등록의 수업이라 미결제를 붙이지 않는다 — 미결제는 미리 등록 행 때문일 수 있다(2026-12-18 수강생27) */}
                     {data.makeupStudents.map(name => (
                         <StudentTag key={`makeup-${name}`} name={name} status="makeup" label="보강" unpaid={false} reregX={delayedReregNames.has(name)} lastClass={isLastClass(name)} />
                     ))}

@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { classStartKST, needsChoicePrompt } from './makeup-wait-choice-push.mjs';
 
-// 이정은: 목1(10/29 10:00) → 금5(10/30) 보강 대기
-const entry = (over) => ({ id: 'w', studentName: '이정은', status: 'waiting', date: '2026-10-30', period: 5,
+// 수강생47: 목1(10/29 10:00) → 금5(10/30) 보강 대기
+const entry = (over) => ({ id: 'w', studentName: '수강생47', status: 'waiting', date: '2026-10-30', period: 5,
     originalClass: { date: '2026-10-29', period: 1 }, ...over });
 const at = (iso) => new Date(iso);
 

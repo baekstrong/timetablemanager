@@ -39,7 +39,7 @@ describe('getPeriodEndMinutes', () => {
 });
 
 describe('wouldDoubleBookDay (보강 이중 수강 차단)', () => {
-    // 송태규: 월4목4
+    // 수강생33: 월4목4
     const schedule = [{ day: '월', period: 4 }, { day: '목', period: 4 }];
 
     it('다른 날 수업을 이미 수업 있는 요일로 옮기면 차단 (버그 케이스: 월4→목1)', () => {
@@ -59,7 +59,7 @@ describe('wouldDoubleBookDay (보강 이중 수강 차단)', () => {
         const moved = [{ originalClass: { day: '목', period: 4, date: '2026-07-16' } }];
         expect(wouldDoubleBookDay(schedule, moved, orig, '목', '2026-07-16')).toBe(true);
     });
-    it('차유미 사례: 화1→월5, 목1→화5, 수5→목5 중 정규 수업 요일로 가는 두 건은 차단', () => {
+    it('수강생65 사례: 화1→월5, 목1→화5, 수5→목5 중 정규 수업 요일로 가는 두 건은 차단', () => {
         const chaSchedule = [{ day: '화', period: 1 }, { day: '수', period: 5 }, { day: '목', period: 1 }];
         const moves = [
             { originalClass: { day: '화', period: 1, date: '2026-11-10' } },
@@ -94,7 +94,7 @@ describe('isDelayedReregistration (재등록X 배지)', () => {
     const today = new Date('2026-07-16T00:00:00');
     const d = (iso) => new Date(iso + 'T00:00:00');
 
-    it('주상조 케이스: 종료일(7/16)보다 앞선 날(7/15)로 보강해 마지막 수업이 앞당겨졌어도, 이미 재등록했으면 지연 아님', () => {
+    it('수강생63 케이스: 종료일(7/16)보다 앞선 날(7/15)로 보강해 마지막 수업이 앞당겨졌어도, 이미 재등록했으면 지연 아님', () => {
         expect(isDelayedReregistration({
             effectiveEnd: d('2026-07-15'), // 보강으로 앞당겨진 마지막 실제 수업일
             today,

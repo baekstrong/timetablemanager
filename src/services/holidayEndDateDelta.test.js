@@ -181,7 +181,7 @@ describe('shiftEndDateBySessions', () => {
 });
 
 describe('extendEndDateForHeldSessions', () => {
-  // 조동환: 화목→월수 전환, 시작 6/16(화). 저장 종료일 7/8(월수 7회분).
+  // 수강생61: 화목→월수 전환, 시작 6/16(화). 저장 종료일 7/8(월수 7회분).
   // 홀딩 없으면 종료일을 처음부터 다시 세면 안 됨 — 저장값을 신뢰하고 빠진 수업일만큼만 민다.
   const base = {
     startDate: iso('2026-06-16'),

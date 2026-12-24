@@ -32,8 +32,8 @@ const SHEET_ROWS = {
         row({ name: '홍길동', start: '260801', end: '260901' }),
         row({ name: '정지회원', schedule: '', start: '260801', end: '5회', notes: '메모 [정지:2/월1수1/260801]' }),
         // 미리등록(다음 등록)을 가진 수강생 — 홀딩 시 다음 등록 날짜도 밀린다
-        row({ name: '김미리', start: '260801', end: '260901' }),
-        row({ name: '김미리', start: '260902', end: '261002' })],
+        row({ name: '수강생08', start: '260801', end: '260901' }),
+        row({ name: '수강생08', start: '260902', end: '261002' })],
     '등록생 목록(26년7월)': [Array(18).fill(''), HEADERS,
         row({ name: '아무개' })],
     '등록생 목록(26년6월)': [Array(18).fill(''), HEADERS,
@@ -106,7 +106,7 @@ describe('clearStudentScheduleAllSheets (수강 종료) — 왕복 횟수', () =
     });
 
     it('일시정지 행은 0회로 바꾸고 정지 태그를 지워 목록에서 빠지게 한다', async () => {
-        // 정지 행은 D가 이미 비어 있어 예전엔 종료해도 아무것도 안 바뀌었다(차유미님 사례)
+        // 정지 행은 D가 이미 비어 있어 예전엔 종료해도 아무것도 안 바뀌었다(수강생65님 사례)
         await clearStudentScheduleAllSheets('정지회원');
 
         expect(countOf('batchUpdate')).toBe(1);
@@ -147,7 +147,7 @@ describe('requestHolding (홀딩 신청) — 왕복 횟수', () => {
     });
 
     it('미리등록이 있어도 쓰기는 1회 — 다음 등록 조정분까지 같은 요청에 넣는다', async () => {
-        await requestHolding('김미리', aug('10'), aug('12'), null, null, [], [], 0, 'current', []);
+        await requestHolding('수강생08', aug('10'), aug('12'), null, null, [], [], 0, 'current', []);
 
         expect(countOf('batchGet')).toBe(1);
         expect(countOf('batchUpdate')).toBe(1);
@@ -197,19 +197,19 @@ describe('다음 등록 조정을 따로 쓰지 않는다 — 나머지 경로',
     // 미리등록이 있는 수강생은 예전에 이 경로들이 전부 쓰기를 2회 했다.
     // collector로 본 업데이트에 합쳤으므로 어느 경로든 batchUpdate는 1회여야 한다.
     it('코치 홀딩 처리 — batchUpdate 1회', async () => {
-        await processCoachHolding('김미리', ['2026-08-10', '2026-08-12'], [], []);
+        await processCoachHolding('수강생08', ['2026-08-10', '2026-08-12'], [], []);
         expect(countOf('batchUpdate')).toBe(1);
         expect(countOf('write')).toBe(0);
     });
 
     it('결석 처리 — batchUpdate 1회', async () => {
-        await processStudentAbsence('김미리', ['2026-08-10'], []);
+        await processStudentAbsence('수강생08', ['2026-08-10'], []);
         expect(countOf('batchUpdate')).toBe(1);
         expect(countOf('write')).toBe(0);
     });
 
     it('시간표 이동 — batchUpdate 1회', async () => {
-        await processScheduleTransfer('김미리', '화5목5', []);
+        await processScheduleTransfer('수강생08', '화5목5', []);
         expect(countOf('batchUpdate')).toBe(1);
         expect(countOf('write')).toBe(0);
     });

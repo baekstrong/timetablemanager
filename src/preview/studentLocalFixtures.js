@@ -161,10 +161,10 @@ export function createStudentReviewServices(onChange) {
             const c = (date, day, period) => ({ date, day, period, periodName: `${period}교시` });
             waitlists.push(
                 { id: 'review-swap-1', studentName: '가상 이지훈', ...c('2026-09-17', '목', 5), originalClass: c('2026-09-18', '금', 4), status: 'waiting', createdAtMs: 1 },
-                { id: 'review-swap-2', studentName: '가상 박서연', ...c('2026-09-17', '목', 5), originalClass: c('2026-09-18', '금', 1), status: 'waiting', createdAtMs: 2 },
+                { id: 'review-swap-2', studentName: '가상 수강생23', ...c('2026-09-17', '목', 5), originalClass: c('2026-09-18', '금', 1), status: 'waiting', createdAtMs: 2 },
                 { id: 'review-swap-3', studentName: '가상 최민준', ...c('2026-09-18', '금', 2), originalClass: c('2026-09-17', '목', 1), status: 'waiting', createdAtMs: 3 },
-                { id: 'review-swap-4', studentName: '가상 김도윤', ...c('2026-09-17', '목', 5), originalClass: c('2026-09-18', '금', 5), status: 'waiting', createdAtMs: 4 },
-                { id: 'review-swap-5', studentName: '가상 김도윤', ...c('2026-09-16', '수', 6), originalClass: c('2026-09-18', '금', 5), status: 'waiting', createdAtMs: 5 },
+                { id: 'review-swap-4', studentName: '가상 수강생07', ...c('2026-09-17', '목', 5), originalClass: c('2026-09-18', '금', 5), status: 'waiting', createdAtMs: 4 },
+                { id: 'review-swap-5', studentName: '가상 수강생07', ...c('2026-09-16', '수', 6), originalClass: c('2026-09-18', '금', 5), status: 'waiting', createdAtMs: 5 },
             );
             onChange();
         },

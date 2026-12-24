@@ -220,7 +220,7 @@ export function useScheduleCore({
             effectiveEnd.setHours(0, 0, 0, 0);
             return effectiveEnd.getTime() === today.getTime();
         };
-        // 재등록 공백 기간(직전 등록 종료~미리 등록 시작 전)엔 다음 등록 행이 대표라 직전 등록도 본다(2026-12-18 서동현).
+        // 재등록 공백 기간(직전 등록 종료~미리 등록 시작 전)엔 다음 등록 행이 대표라 직전 등록도 본다(2026-12-18 수강생27).
         return students.map(student => {
             if (endsToday(student, student['종료날짜'], student['요일 및 시간'])) return { student, schedule: student['요일 및 시간'] || '' };
             const prevSchedule = student._prevSchedule || student['요일 및 시간'] || '';
@@ -285,7 +285,7 @@ export function useScheduleCore({
             const name = student['이름'];
             if (!name) return;
             // 직전 등록이 끝나고 다음 등록 시작 전(공백 기간)엔 다음 등록 행이 대표로 잡히므로,
-            // 직전 등록의 마지막 수업(보강 반영)도 후보로 본다(2026-12-18 서동현: 12/16 종료 → 12/18 보강이 마지막인데 1/20로 계산됨).
+            // 직전 등록의 마지막 수업(보강 반영)도 후보로 본다(2026-12-18 수강생27: 12/16 종료 → 12/18 보강이 마지막인데 1/20로 계산됨).
             const candidates = [
                 lastClassOf(student, student['종료날짜'], student['요일 및 시간']),
                 student._prevEndDate ? lastClassOf(student, student._prevEndDate, student._prevSchedule || student['요일 및 시간']) : null,
@@ -412,7 +412,7 @@ export function useScheduleCore({
             }
 
             // 그 칸으로 보강 오는 사람은 정규·시작지연으로 다시 넣지 않는다 — 보강으로만 보이고 자리도 한 번만 센다
-            // (2026-12-18 서동현: 마지막 수업을 미리 등록 시간표의 금5로 옮겨 보강+시작지연 이중 표시·2자리 계산).
+            // (2026-12-18 수강생27: 마지막 수업을 미리 등록 시간표의 금5로 옮겨 보강+시작지연 이중 표시·2자리 계산).
             const makeupHere = new Set([...makeupStudents, ...makeupHeldStudents, ...makeupAbsentOnMakeupSlot]);
 
             // 보강 원래 자리: 다른 시간으로 이동한 학생 (보강이동 표시)

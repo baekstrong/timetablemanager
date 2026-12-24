@@ -26,7 +26,7 @@ beforeEach(() => {
     vi.setSystemTime(new Date('2026-11-02T15:00:00'));
     // 화면을 연 시점: 정규 5명 + 보강 1명 = 6명 (1자리)
     weekly.value = {
-        weekMakeupRequests: [makeup('송제엽')], weekHoldings: [], weekAbsences: [], weekHolidays: [],
+        weekMakeupRequests: [makeup('수강생32')], weekHoldings: [], weekAbsences: [], weekHolidays: [],
         currentWeekStart: '2026-11-02', weeklyDataLoaded: true,
     };
     fb.getMakeupRequestsByWeek.mockReset();
@@ -35,8 +35,8 @@ beforeEach(() => {
 
 function core() {
     return useScheduleCore({
-        user: { username: '정순영', role: 'student' }, mode: 'student',
-        students: ['주영은', '이영미', '이정은', '이슬아', '정성훈'].map(student),
+        user: { username: '수강생55', role: 'student' }, mode: 'student',
+        students: ['수강생64', '수강생43', '수강생47', '수강생42', '수강생54'].map(student),
         studentData: null, refresh: vi.fn(),
     });
 }
@@ -45,7 +45,7 @@ it('화면은 1자리로 보여도 서버에서 그 사이 찬 자리를 만석�
     const c = core();
     const periodObj = { id: 5 };
     expect(c.getCellData('화', periodObj).currentCount).toBe(6);
-    fb.getMakeupRequestsByWeek.mockResolvedValue([makeup('송제엽'), makeup('한익수')]);
+    fb.getMakeupRequestsByWeek.mockResolvedValue([makeup('수강생32'), makeup('수강생68')]);
     const fresh = await c.getFreshCellData(slot);
     expect(fb.getMakeupRequestsByWeek).toHaveBeenCalledWith(TUE, TUE);
     expect(fresh.currentCount).toBe(7);
@@ -53,8 +53,8 @@ it('화면은 1자리로 보여도 서버에서 그 사이 찬 자리를 만석�
 });
 
 it('최신 기록에 자리가 남아 있으면 통과한다 (결석으로 빈 자리도 반영)', async () => {
-    fb.getMakeupRequestsByWeek.mockResolvedValue([makeup('송제엽'), makeup('한익수')]);
-    fb.getAbsencesByDate.mockResolvedValue([{ studentName: '이영미', date: TUE, status: 'active' }]);
+    fb.getMakeupRequestsByWeek.mockResolvedValue([makeup('수강생32'), makeup('수강생68')]);
+    fb.getAbsencesByDate.mockResolvedValue([{ studentName: '수강생43', date: TUE, status: 'active' }]);
     const fresh = await core().getFreshCellData(slot);
     expect(fresh.currentCount).toBe(6);
     expect(fresh.isFull).toBe(false);

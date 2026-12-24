@@ -19,17 +19,17 @@ const previewWaitlistGroup = buildNewWaitlistGroup({
 const roster = (...names) => names.map(name => ({ name }));
 const lessons = [
     { id: 1, startMinute: 600, endMinute: 690, time: '10:00 — 11:30', attendees: ['김민서', '이준호'], availableSeats: 5, roster: roster('김민서', '이준호') },
-    { id: 2, startMinute: 720, endMinute: 810, time: '12:00 — 13:30', attendees: ['박서연', '최지수', '김도윤'], availableSeats: 4, roster: roster('박서연', '최지수', '김도윤') },
-    { id: 4, startMinute: 1080, endMinute: 1170, time: '18:00 — 19:30', attendees: ['이주리', '이귀정'], availableSeats: 5, roster: roster('이주리', '이귀정') },
-    { id: 5, startMinute: 1190, endMinute: 1280, time: '19:50 — 21:20', attendees: ['이주리', '이귀정', '김수미'], availableSeats: 4, roster: [...roster('이주리', '이귀정'), { name: '송영훈', status: 'makeupMoved', label: '보강이동' }, { name: '김수미', status: 'makeup', label: '보강' }, { name: '정순영', status: 'holding', label: '홀딩' }] },
+    { id: 2, startMinute: 720, endMinute: 810, time: '12:00 — 13:30', attendees: ['수강생23', '수강생67', '수강생07'], availableSeats: 4, roster: roster('수강생23', '수강생67', '수강생07') },
+    { id: 4, startMinute: 1080, endMinute: 1170, time: '18:00 — 19:30', attendees: ['수강생49', '수강생39'], availableSeats: 5, roster: roster('수강생49', '수강생39') },
+    { id: 5, startMinute: 1190, endMinute: 1280, time: '19:50 — 21:20', attendees: ['수강생49', '수강생39', '수강생11'], availableSeats: 4, roster: [...roster('수강생49', '수강생39'), { name: '수강생30', status: 'makeupMoved', label: '보강이동' }, { name: '수강생11', status: 'makeup', label: '보강' }, { name: '수강생55', status: 'holding', label: '홀딩' }] },
 ];
 const coachGroups = [
     { id: 'end', title: '오늘 마지막 수업', items: [
-        { id: 'e1', title: '조동환(월5수5, 31) · 5교시', period: 5, type: 'renewal', name: '조동환', actionLabel: '재등록', reviewNote: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: '조동환', actionLabel: '리뷰 요청함' } },
-        { id: 'e2', title: '박서연(월2수2, 31) · 2교시', period: 2, type: 'renewal', name: '박서연', actionLabel: '재등록' },
+        { id: 'e1', title: '수강생61(월5수5, 31) · 5교시', period: 5, type: 'renewal', name: '수강생61', actionLabel: '재등록', reviewNote: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: '수강생61', actionLabel: '리뷰 요청함' } },
+        { id: 'e2', title: '수강생23(월2수2, 31) · 2교시', period: 2, type: 'renewal', name: '수강생23', actionLabel: '재등록' },
     ] },
     { id: 'delayed', title: '수강 종료·미재등록', items: [{ id: 'l1', title: '정예시(화4목4, 31)', type: 'renewal', name: '정예시', actionLabel: '재등록', description: '종료: 9/18', reviewNote: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: '정예시', actionLabel: '리뷰 요청함' } }] },
-    { id: 'pay', title: '미결제', items: [{ id: 'p1', title: '이귀정(월5수5, 31) · 5교시', period: 5, type: 'payment', name: '이귀정', actionLabel: '결제 확인' }] },
+    { id: 'pay', title: '미결제', items: [{ id: 'p1', title: '수강생39(월5수5, 31) · 5교시', period: 5, type: 'payment', name: '수강생39', actionLabel: '결제 확인' }] },
     { id: 'new', title: '신규 신청', items: [{ id: 'n1', title: '한지민', description: '화·목 4교시 신청', type: 'new', name: '한지민', actionLabel: '신청 확인' }] },
 ];
 const studentTasks = [{ id: 'student', items: [
@@ -53,7 +53,7 @@ function Preview() {
     const [newPost, setNewPost] = useState(true);
     const [done, setDone] = useState([]);
     const [minutes, setMinutes] = useState(1200);
-    const [notes, setNotes] = useState({ 이주리: '스쿼트 때 왼쪽 무릎 위치 확인.\n지난 수업보다 깊이가 안정적이었음.', 이귀정: '데드리프트 시작 자세에서 바를 몸에 가깝게.', 김수미: '오늘 보강 참석. 지난 수업 진도부터 확인.' });
+    const [notes, setNotes] = useState({ 수강생49: '스쿼트 때 왼쪽 무릎 위치 확인.\n지난 수업보다 깊이가 안정적이었음.', 수강생39: '데드리프트 시작 자세에서 바를 몸에 가깝게.', 수강생11: '오늘 보강 참석. 지난 수업 진도부터 확인.' });
     const [modal, setModal] = useState(null);
     const [agreed, setAgreed] = useState(false);
     const [dates, setDates] = useState([]);
