@@ -25,9 +25,10 @@ const lessons = [
 ];
 const coachGroups = [
     { id: 'end', title: '오늘 마지막 수업', items: [
-        { id: 'e1', title: '조동환(월5수5, 31) · 5교시', period: 5, type: 'renewal', name: '조동환', actionLabel: '재등록', description: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: '조동환', actionLabel: '리뷰 요청함' } },
+        { id: 'e1', title: '조동환(월5수5, 31) · 5교시', period: 5, type: 'renewal', name: '조동환', actionLabel: '재등록', reviewNote: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: '조동환', actionLabel: '리뷰 요청함' } },
         { id: 'e2', title: '박서연(월2수2, 31) · 2교시', period: 2, type: 'renewal', name: '박서연', actionLabel: '재등록' },
     ] },
+    { id: 'delayed', title: '수강 종료·미재등록', items: [{ id: 'l1', title: '정예시(화4목4, 31)', type: 'renewal', name: '정예시', actionLabel: '재등록', description: '종료: 9/18', reviewNote: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: '정예시', actionLabel: '리뷰 요청함' } }] },
     { id: 'pay', title: '미결제', items: [{ id: 'p1', title: '이귀정(월5수5, 31) · 5교시', period: 5, type: 'payment', name: '이귀정', actionLabel: '결제 확인' }] },
     { id: 'new', title: '신규 신청', items: [{ id: 'n1', title: '한지민', description: '화·목 4교시 신청', type: 'new', name: '한지민', actionLabel: '신청 확인' }] },
 ];

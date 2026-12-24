@@ -49,17 +49,18 @@ describe('코치 첫 화면 종료 안내', () => {
         const item = buildCoachTaskGroups({ lastDayStudents: [last], unpaidRows: [row] })[0].items[0];
         expect(item).toMatchObject({ type: 'renewal', actionLabel: '재등록', unpaid: true, paymentAction: { type: 'payment', student: row } });
     });
-    it('3개월 이상 다닌 사람의 마지막 수업에만 리뷰 부탁을 띄우고, 이미 부탁했거나 기록을 못 읽었으면 뺀다', () => {
+    it('3개월 이상 다닌 사람은 마지막 수업·미재등록 모두 리뷰 부탁을 띄우고, 이미 부탁했거나 기록을 못 읽었으면 뺀다', () => {
         const long = { ...last, registeredMonths: 3 };
         const itemOf = (student, reviewAsked) => buildCoachTaskGroups({ lastDayStudents: [student], reviewAsked })[0].items[0];
-        expect(itemOf(long, {})).toMatchObject({ actionLabel: '재등록', description: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: last.name } });
+        expect(itemOf(long, {})).toMatchObject({ actionLabel: '재등록', reviewNote: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: last.name } });
         expect(itemOf({ ...last, registeredMonths: 2 }, {}).reviewAction).toBeUndefined();
         expect(itemOf(long, { [last.name]: '2026-12-24' }).reviewAction).toBeUndefined();
         expect(itemOf(long, null).reviewAction).toBeUndefined();
         const late = buildCoachTaskGroups({ delayedStudents: [{ ...expired, registeredMonths: 6 }], reviewAsked: {} })[1].items[0];
-        expect(late.reviewAction).toBeUndefined();
+        expect(late).toMatchObject({ description: '종료: 9/30', reviewNote: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: expired.name } });
         const html = renderToStaticMarkup(createElement(TaskSection, { coach: true, groups: buildCoachTaskGroups({ lastDayStudents: [long], reviewAsked: {} }) }));
         expect(html).toContain('리뷰 요청함');
+        expect(html).toContain(`<p class="today-task-review">`);
     });
     it('직전(결제된) 등록의 마지막 수업이면 미리 등록 행의 미결제·결제 확인을 붙이지 않는다', () => {
         const item = buildCoachTaskGroups({ lastDayStudents: [{ ...last, fromPrev: true }], unpaidRows: [unpaid(last.name)] })[0].items[0];

@@ -42,7 +42,7 @@ export function sortedWeekLessons(lessons, startISO, endISO) {
 }
 
 // 코치 첫 화면에는 수강 종료와 관련된 두 목록만 표시한다.
-// 3개월 이상 다닌 사람의 마지막 수업 줄에는 리뷰 부탁을 함께 띄운다. reviewAsked가 null이면(기록 로드 전/실패) 띄우지 않는다.
+// 3개월 이상 다닌 사람은 마지막 수업·미재등록 줄 모두에 리뷰 부탁을 함께 띄운다. reviewAsked가 null이면(기록 로드 전/실패) 띄우지 않는다.
 // 신규/미결제 여부가 마지막 수업·미재등록 안내를 가리지 않게 한다.
 export function buildCoachTaskGroups({ lastDayStudents = [], delayedStudents = [], unpaidRows = [], reviewAsked = null, periodFor = () => undefined }) {
     const unpaidByName = new Map(unpaidRows.map(student => [student['이름'], student]));
@@ -51,13 +51,13 @@ export function buildCoachTaskGroups({ lastDayStudents = [], delayedStudents = [
         const period = delayed ? periodFor(student.name) : student.todayPeriod;
         // 직전 등록으로 뜬 마지막 수업이면 미결제는 다음(미리) 등록 것이라 붙이지 않는다(2026-12-18 서동현).
         const unpaid = student.fromPrev ? null : unpaidByName.get(student.name);
-        const askReview = !delayed && reviewAsked && !reviewAsked[student.name] && student.registeredMonths >= REVIEW_MIN_MONTHS;
+        const askReview = reviewAsked && !reviewAsked[student.name] && student.registeredMonths >= REVIEW_MIN_MONTHS;
         return {
             id: `${delayed ? 'late' : 'end'}-${student.name}`,
             title: describe(student, period), period, type: 'renewal', name: student.name,
             actionLabel: '재등록',
             ...(delayed ? { description: `종료: ${student.endDate}` } : {}),
-            ...(askReview ? { description: `리뷰 부탁하기 · ${REVIEW_MIN_MONTHS}개월 이상 수강`, reviewAction: { type: 'review', name: student.name, actionLabel: '리뷰 요청함' } } : {}),
+            ...(askReview ? { reviewNote: `리뷰 부탁하기 · ${REVIEW_MIN_MONTHS}개월 이상 수강`, reviewAction: { type: 'review', name: student.name, actionLabel: '리뷰 요청함' } } : {}),
             ...(unpaid ? { unpaid: true, paymentAction: { type: 'payment', student: unpaid, actionLabel: '결제 확인' } } : {}),
         };
     };
