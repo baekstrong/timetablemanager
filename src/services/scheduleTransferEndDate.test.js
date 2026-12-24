@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { planInProgressScheduleTransfer, getStudentField } from './googleSheetsService';
 import { contractCalculationBase, scheduleOnDate, readContractChange } from '../utils/contractChange';
 
-// 진행 중 등록의 시간표 변경은 지난 수업을 옛 시간표로 보존해야 한다 (2026-11-12 정진주 사례).
+// 진행 중 등록의 시간표 변경은 지난 수업을 옛 시간표로 보존해야 한다 (2026-11-12 수강생59 사례).
 // 예전엔 시작일부터 새 시간표로 다시 세서 옛 요일에 들은 수업이 사라지고 종료일이 늘어났다.
 const student = (over = {}) => ({
-    이름: '정진주', 주횟수: '2', '요일 및 시간': '화4금4', 특이사항: '',
+    이름: '수강생59', 주횟수: '2', '요일 및 시간': '화4금4', 특이사항: '',
     시작날짜: '261020', 종료날짜: '261113', '홀딩 사용여부': 'X', '홀딩 시작일': '', '홀딩 종료일': '', ...over,
 });
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

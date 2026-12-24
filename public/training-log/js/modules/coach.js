@@ -343,7 +343,7 @@ export async function tagsForSlot(names, slot) {
     const tags = {};
     names.forEach(n => {
         const t = [];
-        // 보강 온 사람은 미결제를 붙이지 않는다 — 미리 등록 행의 미결제일 수 있다(2026-12-18 서동현).
+        // 보강 온 사람은 미결제를 붙이지 않는다 — 미리 등록 행의 미결제일 수 있다(2026-12-18 수강생27).
         if (unpaid.has(n) && !makeupSet.has(n)) t.push('미결제');
         if (reregX.has(n)) t.push('재등록X');
         if (makeupSet.has(n)) t.push('보강');

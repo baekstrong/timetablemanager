@@ -24,49 +24,49 @@ export const PR_REP_THRESHOLDS = {
 // Student Membership Information
 export const STUDENT_MEMBERSHIPS = [
     {
-        studentName: '과정원',
+        studentName: '수강생02',
         startDate: '2026-01-01',
         endDate: '2026-01-31',
         daysRemaining: 22,
         totalHoldingDays: 0
     },
     {
-        studentName: '박신호',
+        studentName: '수강생24',
         startDate: '2026-01-05',
         endDate: '2026-02-04',
         daysRemaining: 26,
         totalHoldingDays: 0
     },
     {
-        studentName: '김선영',
+        studentName: '수강생09',
         startDate: '2025-12-20',
         endDate: '2026-01-19',
         daysRemaining: 10,
         totalHoldingDays: 2
     },
     {
-        studentName: '원유경',
+        studentName: '수강생36',
         startDate: '2026-01-03',
         endDate: '2026-02-02',
         daysRemaining: 24,
         totalHoldingDays: 0
     },
     {
-        studentName: '심성희',
+        studentName: '수강생35',
         startDate: '2026-01-10',
         endDate: '2026-02-09',
         daysRemaining: 31,
         totalHoldingDays: 0
     },
     {
-        studentName: '현주은',
+        studentName: '수강생71',
         startDate: '2025-12-25',
         endDate: '2026-01-24',
         daysRemaining: 15,
         totalHoldingDays: 1
     },
     {
-        studentName: '유인형',
+        studentName: '수강생37',
         startDate: '2026-01-08',
         endDate: '2026-02-07',
         daysRemaining: 29,
@@ -78,40 +78,40 @@ export const STUDENT_MEMBERSHIPS = [
 export const MOCK_DATA = {
     // Regular Enrolled Students (Fixed Schedule)
     regularEnrollments: [
-        { day: '월', period: 1, names: ['김용재', '한혜정', '김혜민', '정승민', '조미경'] },
-        { day: '수', period: 1, names: ['김용재', '한혜정', '조미경'] },
-        { day: '금', period: 1, names: ['김용재', '한혜민', '정승민'] },
+        { day: '월', period: 1, names: ['수강생14', '수강생70', '수강생17', '수강생56', '수강생62'] },
+        { day: '수', period: 1, names: ['수강생14', '수강생70', '수강생62'] },
+        { day: '금', period: 1, names: ['수강생14', '수강생69', '수강생56'] },
 
-        { day: '화', period: 2, names: ['과정원', '박신호', '김선영', '원유경'] },
-        { day: '목', period: 2, names: ['박신호', '곽정원', '장현석', '김선영', '원유경'] },
+        { day: '화', period: 2, names: ['수강생02', '수강생24', '수강생09', '수강생36'] },
+        { day: '목', period: 2, names: ['수강생24', '수강생03', '수강생51', '수강생09', '수강생36'] },
 
-        { day: '화', period: 4, names: ['심성희', '현주은', '유인형', '김혜숙'] },
-        { day: '수', period: 4, names: ['황지원', '유인형', '최시율'] },
-        { day: '목', period: 4, names: ['전예은', '김혜숙', '이장한', '정승호', '유인형', '현주은'] },
-        { day: '금', period: 4, names: ['현주은', '유인형', '송태규', '이재호', '정승호'] },
+        { day: '화', period: 4, names: ['수강생35', '수강생71', '수강생37', '수강생18'] },
+        { day: '수', period: 4, names: ['수강생72', '수강생37', '수강생66'] },
+        { day: '목', period: 4, names: ['수강생52', '수강생18', '수강생44', '수강생57', '수강생37', '수강생71'] },
+        { day: '금', period: 4, names: ['수강생71', '수강생37', '수강생33', '수강생46', '수강생57'] },
 
-        { day: '화', period: 5, names: ['이종호', '박예은', '김지인', '강성준', '송태규', '이슬아', '김기산', '김어람'] },
-        { day: '수', period: 5, names: ['이종호', '김지인', '강성준', '송태규', '박태호', '강성준', '김기산', '송재덤'] },
-        { day: '목', period: 5, names: ['이종호', '김현정', '박예은', '강성준', '송태규', '박태호', '강성준', '김수미'] },
-        { day: '금', period: 5, names: ['이종호', '김현정', '김지인', '강성준', '김어람', '서동현', '이상덕', '류채림'] },
+        { day: '화', period: 5, names: ['수강생48', '수강생25', '수강생15', '수강생01', '수강생33', '수강생42', '수강생05', '수강생13'] },
+        { day: '수', period: 5, names: ['수강생48', '수강생15', '수강생01', '수강생33', '수강생26', '수강생01', '수강생05', '수강생31'] },
+        { day: '목', period: 5, names: ['수강생48', '수강생16', '수강생25', '수강생01', '수강생33', '수강생26', '수강생01', '수강생11'] },
+        { day: '금', period: 5, names: ['수강생48', '수강생16', '수강생15', '수강생01', '수강생13', '수강생27', '수강생40', '수강생21'] },
 
-        { day: '월', period: 6, names: ['서동현', '이상덕', '남연우', '김규연', '손수민', '박다솜'] },
-        { day: '수', period: 6, names: ['김규연', '이세류', '박다솜'] },
-        { day: '목', period: 6, names: ['김규연', '서동현', '박다솜'] },
-        { day: '금', period: 6, names: ['김규연', '서동현', '박다솜'] },
+        { day: '월', period: 6, names: ['수강생27', '수강생40', '수강생19', '수강생04', '수강생29', '수강생22'] },
+        { day: '수', period: 6, names: ['수강생04', '수강생41', '수강생22'] },
+        { day: '목', period: 6, names: ['수강생04', '수강생27', '수강생22'] },
+        { day: '금', period: 6, names: ['수강생04', '수강생27', '수강생22'] },
     ],
 
     // Temporary Holds (Absence) - Creates an empty spot
     holds: [
-        { date: '2026-01-13', day: '월', period: 6, name: '손수민', reason: '병원' },
-        { date: '2026-01-14', day: '화', period: 2, name: '김선영', reason: '여행' },
-        { date: '2026-01-15', day: '수', period: 4, name: '유인형', reason: '개인사정' },
+        { date: '2026-01-13', day: '월', period: 6, name: '수강생29', reason: '병원' },
+        { date: '2026-01-14', day: '화', period: 2, name: '수강생09', reason: '여행' },
+        { date: '2026-01-15', day: '수', period: 4, name: '수강생37', reason: '개인사정' },
     ],
 
     // One-time Substitutes (Filling the empty spots)
     substitutes: [
-        { date: '2026-01-13', day: '월', period: 6, name: '류채림', originalStudent: '손수민' },
-        { date: '2026-01-15', day: '수', period: 4, name: '송태규', originalStudent: '유인형' },
+        { date: '2026-01-13', day: '월', period: 6, name: '수강생21', originalStudent: '수강생29' },
+        { date: '2026-01-15', day: '수', period: 4, name: '수강생33', originalStudent: '수강생37' },
     ]
 };
 

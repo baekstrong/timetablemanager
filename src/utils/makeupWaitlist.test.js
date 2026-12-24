@@ -97,29 +97,29 @@ describe('resolveToTarget', () => {
 });
 
 describe('findWaitlistsReleasedByHolding — 홀딩한 수업의 보강 대기', () => {
-    const wait = (over) => ({ id: 'w', studentName: '이정은', status: 'waiting', date: '2026-10-30', day: '금', period: 5,
+    const wait = (over) => ({ id: 'w', studentName: '수강생47', status: 'waiting', date: '2026-10-30', day: '금', period: 5,
         originalClass: { date: '2026-10-29', day: '목', period: 1 }, ...over });
     it('원래 수업 날짜를 홀딩하면 그 대기(waiting/notified)를 취소 대상으로', () => {
         const entries = [wait({ id: 'a' }), wait({ id: 'b', status: 'notified' })];
-        expect(findWaitlistsReleasedByHolding(entries, '이정은', ['2026-10-29']).map(e => e.id)).toEqual(['a', 'b']);
+        expect(findWaitlistsReleasedByHolding(entries, '수강생47', ['2026-10-29']).map(e => e.id)).toEqual(['a', 'b']);
     });
     it('다른 날짜 홀딩·다른 수강생·이미 끝난 대기는 건드리지 않음', () => {
         const entries = [
             wait({ id: 'other-date', originalClass: { date: '2026-10-27', day: '화', period: 1 } }),
-            wait({ id: 'other-name', studentName: '송영훈' }),
+            wait({ id: 'other-name', studentName: '수강생30' }),
             wait({ id: 'accepted', status: 'accepted' }),
         ];
-        expect(findWaitlistsReleasedByHolding(entries, '이정은', ['2026-10-29'])).toEqual([]);
+        expect(findWaitlistsReleasedByHolding(entries, '수강생47', ['2026-10-29'])).toEqual([]);
     });
     it('보강 목적지 날짜만 홀딩한 경우는 취소하지 않음', () => {
-        expect(findWaitlistsReleasedByHolding([wait()], '이정은', ['2026-10-30'])).toEqual([]);
+        expect(findWaitlistsReleasedByHolding([wait()], '수강생47', ['2026-10-30'])).toEqual([]);
     });
 });
 
 describe('원래 수업이 시작된 보강 대기 자동 취소', () => {
     // 목5(10/29 19:50) → 금5(10/30) 대기. 확인 시각 10/30 10:00 = 원래 수업 지남, 보강 수업 전.
     const now = new Date('2026-10-30T10:00:00+09:00');
-    const entry = (over) => ({ id: 'x', studentName: '이슬아', status: 'waiting', date: '2026-10-30', day: '금', period: 5, createdAtMs: 1,
+    const entry = (over) => ({ id: 'x', studentName: '수강생42', status: 'waiting', date: '2026-10-30', day: '금', period: 5, createdAtMs: 1,
         originalClass: { date: '2026-10-29', day: '목', period: 5 }, ...over });
     it('원래 수업이 시작됐으면 살아 있는 대기가 아니다', () => {
         expect(isOriginalClassStarted(entry(), now)).toBe(true);
@@ -144,7 +144,7 @@ describe('원래 수업이 시작된 보강 대기 자동 취소', () => {
 
 describe("'원래 수업 빠지고 대기 유지'", () => {
     const now = new Date('2026-10-30T10:00:00+09:00');
-    const base = { id: 'k', studentName: '이정은', status: 'waiting', date: '2026-10-31', day: '금', period: 5, createdAtMs: 1 };
+    const base = { id: 'k', studentName: '수강생47', status: 'waiting', date: '2026-10-31', day: '금', period: 5, createdAtMs: 1 };
     it('유지를 고른 대기는 원래 수업이 지나도 살아 있다', () => {
         const kept = { ...base, keepAfterOriginal: true, originalClass: { date: '2026-10-29', day: '목', period: 1 } };
         expect(isReleasedByOriginalStart(kept, now)).toBe(false);
@@ -161,7 +161,7 @@ describe("'원래 수업 빠지고 대기 유지'", () => {
 
 describe("'다른 시간으로 보강 변경'", () => {
     const now = new Date('2026-10-30T17:10:00+09:00'); // 금 4교시(18:00) 50분 전 — 일반 보강 마감(2시간 전)은 지남
-    const base = { id: 'c', studentName: '이정은', status: 'waiting', date: '2026-11-02', day: '월', period: 5, createdAtMs: 1 };
+    const base = { id: 'c', studentName: '수강생47', status: 'waiting', date: '2026-11-02', day: '월', period: 5, createdAtMs: 1 };
     it('원래 수업 시작 전이면 2시간 마감이 지나도 고를 수 있다', () => {
         expect(canConvertWaitToMakeup({ ...base, originalClass: { date: '2026-10-30', day: '금', period: 4 } }, now)).toBe(true);
     });

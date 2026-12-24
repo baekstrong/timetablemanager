@@ -83,7 +83,7 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
             ...cell.subs.map(sub => ({ name: sub.name, status: 'makeup', label: '대타' })),
         ].map(person => ({
             ...person,
-            // 보강 계열로 오는 사람은 미결제를 붙이지 않는다(2026-12-18 서동현: 미리 등록 행의 미결제가 보강에 붙음).
+            // 보강 계열로 오는 사람은 미결제를 붙이지 않는다(2026-12-18 수강생27: 미리 등록 행의 미결제가 보강에 붙음).
             unpaid: !['makeup', 'makeupAbsent'].includes(person.status) && person.label !== '보강홀딩' && core.unpaidStudentNames.has(person.name),
             ...(newNames.has(person.name) && !person.status ? { status: 'newStudent', label: '신규' } : {}),
             reregX: core.delayedReregistrationStudents.some(student => student.name === person.name),

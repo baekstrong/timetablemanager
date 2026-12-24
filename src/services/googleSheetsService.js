@@ -1415,7 +1415,7 @@ export const getAllStudentsFromAllSheets = async () => {
       const prev = registrations[activeIdx - 1];
       active._prevEndDate = getStudentField(prev, '종료날짜');
       active._prevSchedule = getStudentField(prev, '요일 및 시간');
-      // 재등록 공백 기간의 '오늘 마지막 수업' 줄에 직전 등록 금액을 보이기 위해(2026-12-18 서동현)
+      // 재등록 공백 기간의 '오늘 마지막 수업' 줄에 직전 등록 금액을 보이기 위해(2026-12-18 수강생27)
       active._prevPayment = prev['결제금액'] || prev['결제\n금액'] || '';
     }
 
@@ -2762,7 +2762,7 @@ export const clearStudentScheduleAllSheets = async (studentName) => {
         continue;
       }
       // 일시정지 행은 D가 이미 비어 있어 위의 지우기로는 아무것도 안 바뀐다 — 종료해도
-      // 목록에 '일시정지'로 계속 남았다(2026-12-05 차유미님 사례). H를 '0회'로, 정지·자율전용
+      // 목록에 '일시정지'로 계속 남았다(2026-12-05 수강생65님 사례). H를 '0회'로, 정지·자율전용
       // 태그를 지우고, 남은 횟수는 특이사항에 기록해 둔다(잔여 조정의 0회 소진과 같은 모양).
       const endStr = endColIndex !== -1 ? String(row[endColIndex] || '') : '';
       if (endColIndex === -1 || notesColIndex === -1) continue;
@@ -3252,7 +3252,7 @@ async function applyNewScheduleToNextRegistration(sheetName, rows, headers, next
  * 진행 중인 등록의 시간표 변경 계산 (순수 함수).
  *
  * 예전엔 시작일부터 전체를 새 시간표로 다시 셌다. 그러면 옛 시간표에만 있던 요일에 이미 들은
- * 수업이 사라져 종료일이 늘어났다(정진주: 화4금4로 10/20(화) 수업 → 월5목5로 바꾸자 11/12가 11/16).
+ * 수업이 사라져 종료일이 늘어났다(수강생59: 화4금4로 10/20(화) 수업 → 월5목5로 바꾸자 11/12가 11/16).
  * 그래서 계약변경과 같은 방식으로, 저장된 종료일(H) 기준으로 옛 시간표에 남은 정규 회차만 세서
  * 새 시간표에 바꾼 날부터 깐다. H에 이미 반영된 결석·홀딩·휴일 보강 연장도 그대로 보존된다.
  * 결과의 `notes`는 E열에 남길 [계약변경이력] 태그 — 지난 날짜 표시(scheduleOnDate)와
@@ -3290,7 +3290,7 @@ export const planInProgressScheduleTransfer = ({ student, newScheduleStr, fireba
   if (remaining <= 0) return null; // 이미 다 들은 등록 — 종료일을 바꿀 회차가 없다
 
   // 남은 회차를 셀 때 뺀 결석은 새로 깔 때도 건너뛴다. 안 그러면 결석만큼 종료일이 짧아진다
-  // (정순영: 12/30·1/4·1/6 결석인데 1/21이 아니라 1/14로 나옴, 2026-12-22).
+  // (수강생55: 12/30·1/4·1/6 결석인데 1/21이 아니라 1/14로 나옴, 2026-12-22).
   const newEnd = calculateEndDate(from, remaining, newScheduleStr,
     [...holdingRanges, ...absenceRangesFromNotes(notes)], firebaseHolidays);
   if (!newEnd) return null;

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { studentRegistrationCoversDate } from './googleSheetsService.js';
 
-// 심성희 케이스 회귀 방지:
+// 수강생35 케이스 회귀 방지:
 // - 활성 등록(Reg A): 시작 260303 ~ 종료 260616 (2월 시트에 행이 남아있음)
 // - 미리 등록(Reg B): 시작 260623 ~ 종료 260901 (5월 시트)
 // 오늘(2026-06-09) 기준으로 Reg A만 활성, Reg B는 미래 등록이어야 한다.

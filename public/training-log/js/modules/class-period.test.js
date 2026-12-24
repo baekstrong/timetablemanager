@@ -104,12 +104,12 @@ describe('parseSchedule', () => {
 });
 
 describe('rosterFor', () => {
-    const map = { 김수미: '월1수1', 조동환: '화5목5', 윤경원: '목5금5', 도성재: '월4수4금4' };
+    const map = { 수강생11: '월1수1', 수강생61: '화5목5', 수강생38: '목5금5', 수강생20: '월4수4금4' };
 
     it('해당 요일·교시 수강생만 가나다순으로', () => {
-        expect(rosterFor(map, '목', 5)).toEqual(['윤경원', '조동환']);
-        expect(rosterFor(map, '월', 1)).toEqual(['김수미']);
-        expect(rosterFor(map, '월', 4)).toEqual(['도성재']);
+        expect(rosterFor(map, '목', 5)).toEqual(['수강생38', '수강생61']);
+        expect(rosterFor(map, '월', 1)).toEqual(['수강생11']);
+        expect(rosterFor(map, '월', 4)).toEqual(['수강생20']);
     });
 
     it('아무도 없으면 빈 배열', () => {

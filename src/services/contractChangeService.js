@@ -47,7 +47,7 @@ const contractDifference = (student, frequency, months, amount) => {
     return difference;
 };
 
-// 아직 시작하지 않은 미리 등록의 계약변경 (2026-12-03 사용자 요청, 이지연님 사례).
+// 아직 시작하지 않은 미리 등록의 계약변경 (2026-12-03 사용자 요청, 수강생50님 사례).
 // 소진이 없으므로 새 시간표의 첫 수업일(아래 시작일 규칙)부터 전체 횟수를 다시 깐다.
 // 기존 행은 결제 기록으로 남기고(D만 비움) 추가 결제는 새 '계약변경' 행에 적는다 — 카드 결제 내역과 맞추기 위해.
 function buildFutureContractChangePlan({ entry, entries, frequency, schedule, holidays, now, amount, paymentDate, paymentMethod, paid, id }) {
