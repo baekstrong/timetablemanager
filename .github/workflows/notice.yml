@@ -1,0 +1,55 @@
+name: 업데이트 공지 게시
+
+# scripts/notices/ 에 새 원고가 main에 병합되면, 앱 배포가 성공한 뒤 게시판에 올린다.
+# 백관장이 문구를 승인하고 PR을 병합한 것만 올라간다.
+on:
+  workflow_run:
+    workflows: ['Deploy to GitHub Pages']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notice
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+
+      - name: 새 원고 찾기
+        id: find
+        run: |
+          file=$(git diff --name-only --diff-filter=A HEAD^ HEAD -- 'scripts/notices/*.md' | sort | tail -n 1)
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "새 원고: ${file:-없음}"
+
+      - name: Setup Node
+        if: steps.find.outputs.file != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install dependencies
+        if: steps.find.outputs.file != ''
+        run: npm ci
+
+      - name: 공지 게시
+        if: steps.find.outputs.file != ''
+        env:
+          NOTICE_FILE: ${{ steps.find.outputs.file }}
+          FIREBASE_ADMIN_KEY: ${{ secrets.FIREBASE_ADMIN_KEY }}
+          VITE_CLOUDINARY_CLOUD_NAME: ${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
+          VITE_CLOUDINARY_UPLOAD_PRESET: ${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}
+        run: |
+          printenv FIREBASE_ADMIN_KEY > firebase-admin-key.json
+          node scripts/post-notice-file.js "$NOTICE_FILE"
