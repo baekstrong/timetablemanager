@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { calendarSummary, recentExerciseDays, escapeHTML } from './student-workspace-logic.js';
+import { calendarSummary, cloneSets, hasSetValues, recentExerciseDays, escapeHTML } from './student-workspace-logic.js';
 
 const read = name => readFileSync(new URL(`./${name}.js`, import.meta.url), 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
@@ -26,7 +26,7 @@ function referencesHarness(records = []) {
     const state = { currentUser: 'A', studentWriteDate: '2026-10-14', isCoach: false };
     const context = vm.createContext({ state, db: { collection: () => query() }, Date, console, localDate: () => '2026-10-14', recentExerciseDays, window: { addEventListener() {} } });
     vm.runInContext(read('student-workspace'), context);
-    return { calls, gates, state, run: code => vm.runInContext(code, context) };
+    return { calls, gates, state, context, run: code => vm.runInContext(code, context) };
 }
 it('최근 3일의 모든 세트를 페이지 경계에서도 보존하고 그 이전 기록을 끝까지 읽지 않는다', async () => {
     const records = [ ...Array.from({ length: 30 }, (_, i) => record('2026-10-13', `a${i}`)), ...Array.from({ length: 2 }, (_, i) => record('2026-10-12', `b${i}`)), ...Array.from({ length: 29 }, (_, i) => record('2026-10-11', `c${i}`)), ...Array.from({ length: 100 }, (_, i) => record('2026-10-10', `d${i}`)), record('2026-10-14', 'future') ];
@@ -68,6 +68,24 @@ it('참고 조회 실패를 무경계 쿼리로 넓히지 않고 다음 시도�
     expect(h.calls).toHaveLength(1);
     expect(await h.run('fetchStudentReferences("A", "squat", "2026-10-14")')).toEqual([]);
     expect(h.calls).toHaveLength(2);
+});
+it('첫 세트만 채우기는 1세트만, 전체 채우기는 모든 세트를 넣고 거절하면 입력을 유지한다', () => {
+    const h = referencesHarness();
+    const set = value => ({ intensity: { value, unit: 'kg' }, reps: { value: '8', unit: '회' } });
+    h.state.currentSets = [];
+    Object.assign(h.context, { cloneSets, hasSetValues, confirm: vi.fn(() => true), renderSets: vi.fn(), document: { getElementById: () => null } });
+    h.context.past = [set('50'), set('60'), set('70')];
+    h.run('references = [{ date: "2026-10-13", sets: past, feedback: [] }]');
+    h.run('fillStudentPreviousFirstSet()');
+    expect(h.state.currentSets).toEqual([set('50')]);
+    expect(h.context.confirm).not.toHaveBeenCalled();
+    h.state.currentSets[0].intensity.value = '99';
+    expect(h.context.past[0].intensity.value).toBe('50');
+    h.context.confirm.mockReturnValueOnce(false);
+    h.run('fillStudentPreviousValues()');
+    expect(h.state.currentSets).toEqual([set('99')]);
+    h.run('fillStudentPreviousValues()');
+    expect(h.state.currentSets.map(s => s.intensity.value)).toEqual(['50', '60', '70']);
 });
 
 function calendarHarness() {
