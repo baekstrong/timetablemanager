@@ -2,7 +2,7 @@ import { publishRoster, publishLastClasses, publishReregX, syncStudentFrequencie
 import { weekDateToISO } from '../../utils/scheduleUtils';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { PERIODS, DAYS, MAX_CAPACITY } from '../../data/mockData';
-import { readCoachNotes, saveCoachNote, confirmStudentPayment } from './todayService';
+import { readCoachNotes, saveCoachNote, readReviewRequests, markReviewRequested, confirmStudentPayment } from './todayService';
 import { attendingNames, lessonRefreshId, buildCoachTaskGroups, buildNewWaitlistGroup } from './todayModel';
 import { orderWaitlist } from '../../utils/coachWaitlistEntry';
 import { CoachToday, ActionButton } from './TodayViews';
@@ -15,6 +15,7 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
     const [now, setNow] = useState(() => new Date());
     const [notes, setNotes] = useState({});
     const [notesReady, setNotesReady] = useState(false);
+    const [reviewAsked, setReviewAsked] = useState(null);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [renewal, setRenewal] = useState(null);
@@ -26,12 +27,16 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
     useEffect(() => {
         let alive = true;
         readCoachNotes().then(value => { if (alive) { setNotes(value); setNotesReady(true); } }).catch(() => { if (alive) setError('코치 메모를 불러오지 못했습니다. 새로고침해주세요.'); });
+        // 실패하면 리뷰 부탁 표시만 생략한다. 마지막 수업 안내는 그대로 보인다.
+        const loadReviewAsked = () => readReviewRequests().then(value => { if (alive) setReviewAsked(value); }).catch(() => {});
+        void loadReviewAsked();
         const timer = setInterval(() => setNow(new Date()), 15_000);
         // 훈련일지·다른 기기·수업 음성 메모 자동화가 바꾼 코치 메모도 복귀 때 다시 읽는다. 실패하면 보던 메모 유지.
         // 수정 중인 입력은 drafts에 따로 있어 지워지지 않는다.
         const refreshOnVisible = createVisibleTask(() => Promise.all([
             refreshRef.current(),
             readCoachNotes().then(value => { if (alive) setNotes(value); }).catch(() => {}),
+            loadReviewAsked(),
         ]));
         const visible = () => { if (!document.hidden) { setNow(new Date()); void refreshOnVisible(); } };
         document.addEventListener('visibilitychange', visible);
@@ -106,7 +111,7 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
     const groups = buildCoachTaskGroups({
         lastDayStudents: core.lastDayStudents,
         delayedStudents: core.delayedReregistrationStudents,
-        unpaidRows, periodFor,
+        unpaidRows, reviewAsked, periodFor,
     }).concat(buildNewWaitlistGroup({
         waitlist: orderWaitlist(newStudentWaitlist), occupancy: core.newStudentSlotOccupancy || {},
         disabledClasses, maxCapacity: MAX_CAPACITY, ready: waitlistReady,
@@ -115,9 +120,18 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
         setError('');
         if (item.type === 'renewal') setRenewal(item.name);
         else if (item.type === 'payment') setPayment(item.student);
+        else if (item.type === 'review') void markReview(item.name);
         // 승인은 신규 화면의 기존 '수강 승인' 창(시간표·입학반 선택 → 시트·계정·문자)을 그대로 연다.
         else if (item.type === 'newWaitlist') onNavigate('newstudents', { filter: 'waitlist', approveId: item.regId });
     };
+    async function markReview(name) {
+        if (!confirm(`${name}님에게 리뷰를 부탁하셨나요?\n확인을 누르면 이 수강생은 다시 표시되지 않습니다.`)) return;
+        try {
+            const date = new Date().toLocaleDateString('sv-SE');
+            await markReviewRequested(name, date);
+            setReviewAsked(previous => ({ ...previous, [name]: date }));
+        } catch { setError('리뷰 요청 기록을 저장하지 못했습니다. 다시 시도해주세요.'); }
+    }
     async function saveNote(name, value) {
         await saveCoachNote(name, value);
         setNotes(previous => ({ ...previous, [name]: value.trim() }));

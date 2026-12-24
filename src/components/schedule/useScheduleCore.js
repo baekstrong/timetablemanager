@@ -247,7 +247,7 @@ export function useScheduleCore({
                 todayPeriod = todayClass ? todayClass.period : 999;
             }
             // fromPrev: 직전(결제된) 등록의 마지막 수업 — 대표 행(미리 등록)의 미결제를 붙이지 않는다.
-            return { name, schedule, payment, todayPeriod, ...(prev ? { fromPrev: true } : {}) };
+            return { name, schedule, payment, todayPeriod, ...(s._registeredMonths ? { registeredMonths: s._registeredMonths } : {}), ...(prev ? { fromPrev: true } : {}) };
         }).filter(Boolean).sort((a, b) => a.todayPeriod - b.todayPeriod);
     }, [user, students, weekMakeupRequests, getEffectiveEndDate]);
 

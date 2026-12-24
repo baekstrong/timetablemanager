@@ -1112,6 +1112,11 @@ Codex의 프로젝트 진입 지침은 `AGENTS.md`다. 공통 업무 규칙은 �
 - 코치 `오늘` 할 일 카드에 `신규 대기(만석)` 목록을 추가한다(`buildNewWaitlistGroup`, `todayModel.js`). 대기 순번은 `orderWaitlist`(등록 시각 순)이며 줄마다 `대기 N번 · 희망 칸 · 자리 생김: …/자리 k/N칸/자리 없음`을 표시한다. 여석 판정은 `checkWaitlistAvailability`와 같다(신규 전용 점유 `core.newStudentSlotOccupancy` < 정원, 휴강 칸 제외, 여석 칸 수 ≥ 주횟수). 자리가 난 사람이 위로 가고 노란 `수강 승인` 버튼이 붙는다. 자리가 없으면 버튼 없이 `대기`로 표시한다. 시트·휴강 로드 전/실패(`waitlistReady=false`)에는 `확인 중`으로 두어 빈 점유 때문에 승인 버튼이 잘못 뜨지 않게 한다. 대기 목록은 `WeeklySchedule`이 이미 읽는 `newStudentWaitlist`를 재사용한다(추가 조회 없음).
 - `수강 승인`을 누르면 `onNavigate('newstudents', { filter: 'waitlist', approveId })` → App이 `CoachNewStudents`에 `initialApproveId`를 넘기고, 대기 목록 첫 로드 뒤 그 신청의 기존 승인 창(`handleWaitlistApproveOpen`: 시간표·입학반 선택 → 시트·계정·문자)을 한 번 연다. 이미 처리된 신청이면 안내만 띄운다. 승인 로직을 오늘 화면에 따로 만들지 말 것.
 
+### 마지막 수업 줄에 리뷰 부탁 표시 (2026-12-24 사용자 요청)
+- 코치 `오늘` 할 일의 `오늘 마지막 수업` 줄에 **3개월 이상 다닌 사람**이면 `리뷰 부탁하기 · 3개월 이상 수강`과 `리뷰 요청함` 버튼을 함께 띄운다(`buildCoachTaskGroups`의 `reviewAction`). `수강 종료·미재등록` 목록에는 붙이지 않는다. 문자·푸시는 보내지 않는다.
+- 개월 수는 오늘까지 시작한 등록의 개월 합(`utils/reviewRequest.js` `sumRegisteredMonths`, M열 기준, 계약변경 행·중복 행 제외). `getAllStudentsFromAllSheets`가 `_registeredMonths`로 싣는다. 최근 창(-6개월) 안의 등록만 세므로 **전체 수강 개월이 아니다** — 화면에 'N개월째'로 쓰지 말 것.
+- `리뷰 요청함`은 확인을 받고 `coachNotes/reviewRequests` = `{map:{이름:'YYYY-MM-DD'}}`에 남기며, 그 사람은 다시 뜨지 않는다. 기록을 읽지 못하면 리뷰 표시만 생략한다. 규칙 변경 없음(`coachNotes`는 코치 전용).
+
 ### 코치 오늘 수업에 자율운동 표시 (2026-10-28)
 - 사용자 요청으로 코치 첫 화면 `오늘 수업`에 3교시 자율운동(15:00~17:00)을 시간순으로 표시한다. 명단은 시간표 3교시 칸과 같은 `freeWorkoutByDate`(날짜별 출석+요일 고정 명단)이며 없으면 `신청 없음`. 휴일이면 표시하지 않는다.
 - 표시 전용 — 선택·`수업 중`·코치 전용 메모·수업 개수·사전 갱신 경계 대상이 아니다(사용자 결정).

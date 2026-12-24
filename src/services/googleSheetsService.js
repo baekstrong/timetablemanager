@@ -14,6 +14,7 @@ import {
 } from './holidayEndDateDelta.js';
 import { PERIODS, KOREAN_HOLIDAYS } from '../data/mockData';
 import { filterRecentStudentSheets } from '../utils/recentSheets';
+import { sumRegisteredMonths } from '../utils/reviewRequest';
 
 // Backend Functions URL
 // 로컬 테스트: http://localhost:5001
@@ -1336,6 +1337,12 @@ export const getAllStudentsFromAllSheets = async () => {
 
   const latestByName = {};
   Object.entries(byName).forEach(([name, registrations]) => {
+    // 시간표가 비워진 지난 등록도 실제 다닌 기간이므로 아래에서 거르기 전에 센다.
+    const registeredMonths = sumRegisteredMonths(registrations.map(row => ({
+      type: getStudentField(row, '신규/재등록'),
+      start: parseSheetDate(getStudentField(row, '시작날짜')),
+      months: parseHoldingStatus(getStudentField(row, '홀딩 사용여부')).months,
+    })), today);
     const paused = registrations.filter(isPausedRegistration);
     if (paused.length && !registrations.some(row => studentRegistrationCoversDate(row, today))) {
       // 원본 H는 유지한다. 합계를 등록별 편집 입력에 섞지 않는다.
@@ -1350,7 +1357,7 @@ export const getAllStudentsFromAllSheets = async () => {
       && !String(getStudentField(row, '요일 및 시간')).trim()));
     if (!registrations.length) return;
     if (registrations.length === 1) {
-      latestByName[name] = registrations[0];
+      latestByName[name] = { ...registrations[0], _registeredMonths: registeredMonths };
       return;
     }
 
@@ -1401,6 +1408,7 @@ export const getAllStudentsFromAllSheets = async () => {
     registrations.forEach(r => { delete r._parsedStart; delete r._parsedEnd; });
 
     const active = registrations[activeIdx];
+    active._registeredMonths = registeredMonths;
 
     // 이전 등록(직전)의 종료날짜 보존
     if (activeIdx > 0) {

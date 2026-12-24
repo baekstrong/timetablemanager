@@ -25,6 +25,7 @@ export function TaskSection({ groups, onAction, currentPeriod, coach = false, ex
                     {item.actionLabel ? <ActionButton pending={coach && ['new', 'newWaitlist'].includes(item.type)} onClick={() => onAction(item)} aria-label={`${item.title} ${item.actionLabel}`}>{item.actionLabel}</ActionButton>
                         : item.statusLabel && <span className="today-muted">{item.statusLabel}</span>}
                     {coach && item.paymentAction && <ActionButton onClick={() => onAction(item.paymentAction)} aria-label={`${item.name} 결제 확인`}>결제 확인</ActionButton>}
+                    {coach && item.reviewAction && <ActionButton onClick={() => onAction(item.reviewAction)} aria-label={`${item.name} ${item.reviewAction.actionLabel}`}>{item.reviewAction.actionLabel}</ActionButton>}
                 </div>
             </div>)}
         </div>)}{extraCount > 0 && extraGroup}</div>
