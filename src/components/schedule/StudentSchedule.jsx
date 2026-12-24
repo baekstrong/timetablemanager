@@ -6,6 +6,7 @@ import {
     getWeekMakeupRequests,
     createMakeupRequest,
     cancelMakeupRequest,
+    changeMakeupRequest,
     completeMakeupRequest,
     getHolidays,
     createMakeupWaitlist,
@@ -28,7 +29,7 @@ import {
     formatDateISO,
     wouldDoubleBookDay,
 } from '../../utils/scheduleUtils';
-import { getMakeupWeeklyLimit, countWeekMakeupUsage } from '../../utils/makeupQuota';
+import { getMakeupWeeklyLimit, countWeekMakeupUsage, isFreeMakeupChange, canAffordMakeupChange } from '../../utils/makeupQuota';
 import { secondClassDayISO, cappedEndForFirstClassMove } from '../../utils/makeupEndDate';
 import MakeupModal from './MakeupModal';
 import MakeupWaitlistResponseModal from './MakeupWaitlistModal';
@@ -43,10 +44,10 @@ import { getPushPermission, initPush, isPushAvailable } from '../../services/pus
 import { pushBlockedGuide, resolvePushState } from '../../utils/pushStatus';
 import { buildStudentWeek, studentWeekDays, classLabel, periodClassLabel, classStartMs, sourceUnavailableReason, studentDateISO } from './studentClassModel';
 
-const DEFAULT_SERVICES = { getActiveMakeupRequests, getWeekMakeupRequests, createMakeupRequest, cancelMakeupRequest, completeMakeupRequest, getHolidays, createMakeupWaitlist, getActiveMakeupWaitlists, updateMakeupWaitlistStatus, acceptMakeupWaitlist, declineMakeupWaitlist, onSeatFreed, processHolidayMakeupEndDate, keepMakeupWaitlistAfterOriginal, cancelAbsence, onSeatsFreedForDates, acceptSwapRequest, tryAutoSwap, releaseSiblingWaits };
+const DEFAULT_SERVICES = { getActiveMakeupRequests, getWeekMakeupRequests, createMakeupRequest, cancelMakeupRequest, changeMakeupRequest, completeMakeupRequest, getHolidays, createMakeupWaitlist, getActiveMakeupWaitlists, updateMakeupWaitlistStatus, acceptMakeupWaitlist, declineMakeupWaitlist, onSeatFreed, processHolidayMakeupEndDate, keepMakeupWaitlistAfterOriginal, cancelAbsence, onSeatsFreedForDates, acceptSwapRequest, tryAutoSwap, releaseSiblingWaits };
 const EMPTY_LIST = [];
 const denyReadOnlyWrite = async () => { throw new Error('실데이터 조회 전용 화면에서는 신청·취소를 할 수 없습니다.'); };
-const READ_ONLY_WRITES = { createMakeupRequest: denyReadOnlyWrite, cancelMakeupRequest: denyReadOnlyWrite, completeMakeupRequest: denyReadOnlyWrite, createMakeupWaitlist: denyReadOnlyWrite, updateMakeupWaitlistStatus: denyReadOnlyWrite, acceptMakeupWaitlist: denyReadOnlyWrite, declineMakeupWaitlist: denyReadOnlyWrite, onSeatFreed: denyReadOnlyWrite, processHolidayMakeupEndDate: denyReadOnlyWrite, keepMakeupWaitlistAfterOriginal: denyReadOnlyWrite, cancelAbsence: denyReadOnlyWrite, onSeatsFreedForDates: denyReadOnlyWrite, acceptSwapRequest: denyReadOnlyWrite, tryAutoSwap: denyReadOnlyWrite, releaseSiblingWaits: denyReadOnlyWrite };
+const READ_ONLY_WRITES = { createMakeupRequest: denyReadOnlyWrite, cancelMakeupRequest: denyReadOnlyWrite, changeMakeupRequest: denyReadOnlyWrite, completeMakeupRequest: denyReadOnlyWrite, createMakeupWaitlist: denyReadOnlyWrite, updateMakeupWaitlistStatus: denyReadOnlyWrite, acceptMakeupWaitlist: denyReadOnlyWrite, declineMakeupWaitlist: denyReadOnlyWrite, onSeatFreed: denyReadOnlyWrite, processHolidayMakeupEndDate: denyReadOnlyWrite, keepMakeupWaitlistAfterOriginal: denyReadOnlyWrite, cancelAbsence: denyReadOnlyWrite, onSeatsFreedForDates: denyReadOnlyWrite, acceptSwapRequest: denyReadOnlyWrite, tryAutoSwap: denyReadOnlyWrite, releaseSiblingWaits: denyReadOnlyWrite };
 
 const KOR_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 // "2026-06-24" → "6월 24일(수)"
@@ -109,7 +110,7 @@ function CurrentWeekStudentSchedule({
     initialTab = 'mine',
 }) {
     const effectiveServices = readOnly ? { ...services, ...READ_ONLY_WRITES } : services;
-    const { getActiveMakeupRequests, getWeekMakeupRequests, createMakeupRequest, cancelMakeupRequest, completeMakeupRequest, getHolidays, createMakeupWaitlist, getActiveMakeupWaitlists, updateMakeupWaitlistStatus, acceptMakeupWaitlist, declineMakeupWaitlist, onSeatFreed, processHolidayMakeupEndDate, keepMakeupWaitlistAfterOriginal, cancelAbsence, onSeatsFreedForDates, acceptSwapRequest, tryAutoSwap, releaseSiblingWaits } = effectiveServices;
+    const { getActiveMakeupRequests, getWeekMakeupRequests, createMakeupRequest, cancelMakeupRequest, changeMakeupRequest, completeMakeupRequest, getHolidays, createMakeupWaitlist, getActiveMakeupWaitlists, updateMakeupWaitlistStatus, acceptMakeupWaitlist, declineMakeupWaitlist, onSeatFreed, processHolidayMakeupEndDate, keepMakeupWaitlistAfterOriginal, cancelAbsence, onSeatsFreedForDates, acceptSwapRequest, tryAutoSwap, releaseSiblingWaits } = effectiveServices;
     const [clockNow, setClockNow] = useState(() => new Date());
     const now = suppliedNow || clockNow;
     const [studentTab, setStudentTab] = useState(initialTab === 'all' ? 'all' : 'mine');
@@ -153,7 +154,7 @@ function CurrentWeekStudentSchedule({
         [myWeekMakeupHistory]
     );
     const [isSubmittingMakeup, setIsSubmittingMakeup] = useState(false);
-    // 원래 수업이 만석이라 '그냥 취소'가 불가능할 때, 다른 시간으로 옮기는 중인 보강
+    // '시간 변경'으로 다른 시간으로 옮기는 중인 보강
     const [changingMakeup, setChangingMakeup] = useState(null);
 
     // ── 만석 슬롯 보강 대기 ──
@@ -179,6 +180,10 @@ function CurrentWeekStudentSchedule({
     // 이번 주 보강 사용 횟수(취소 포함). 대기는 성공해야 1회로 센다(2026-11-11 사용자 결정).
     const myWeekCommitments = useMemo(() => countWeekMakeupUsage(myWeekMakeupHistory), [myWeekMakeupHistory]);
     const myQuotaUsed = myWeekCommitments;
+    // 빈자리를 고를 수 있는 횟수가 있는가 — 시간 변경 중이면 첫 변경은 횟수를 다 썼어도 된다
+    const quotaAllowsTarget = changingMakeup
+        ? canAffordMakeupChange(changingMakeup, myQuotaUsed, makeupWeeklyLimit)
+        : myQuotaUsed < makeupWeeklyLimit;
 
     const allHolidays = [...Object.entries(KOREAN_HOLIDAYS).map(([date, reason]) => ({ date, reason })), ...weekHolidays];
     // Sheets의 현재 홀딩도 보존하되 실제 선택 날짜가 있는 Firebase 홀딩을 먼저 쓴다.
@@ -219,6 +224,8 @@ function CurrentWeekStudentSchedule({
 
     function startStudentMakeup(session) {
         if (!validateStudentDataReady()) return;
+        setChangingMakeup(null);
+        setConvertingWait(null);
         chooseOriginal(session);
         setStudentTab('all');
     }
@@ -480,7 +487,7 @@ function CurrentWeekStudentSchedule({
         }
 
         // 주 수강 횟수만큼 당주 보강 신청 가능 (취소 내역도 소진으로 간주, 대기는 성공해야 1회)
-        if (!forceMode && myQuotaUsed >= makeupWeeklyLimit) {
+        if (!forceMode && !quotaAllowsTarget) {
             alert(`보강은 주 ${makeupWeeklyLimit}회까지 신청 가능합니다.\n이번 주 보강 신청 내역(취소 포함)이 있어 추가 신청이 불가합니다.`);
             return;
         }
@@ -629,19 +636,25 @@ function CurrentWeekStudentSchedule({
         // 원래 수업이 정원(7명)을 넘기므로, 취소 대신 '다른 시간으로 변경'만 허용한다.
         const mo = makeup?.originalClass;
         const remaining = Math.max(0, makeupWeeklyLimit - myWeekCommitments);
-        if (!forceMode && makeup && isOriginalSlotFull(mo)) {
-            if (remaining <= 0) {
+        // 원래 수업이 이미 시작됐으면 취소해도 돌아갈 수업이 없다 — 그 수업은 그대로 소진된다(2026-12-24).
+        const originalStarted = Boolean(mo) && isClassWithinMinutes(mo.date, mo.period, 0);
+        const canChange = canAffordMakeupChange(makeup, myWeekCommitments, makeupWeeklyLimit);
+        if (!forceMode && makeup && !originalStarted && isOriginalSlotFull(mo)) {
+            if (!canChange) {
                 alert(`원래 수업(${mo.day}요일 ${mo.periodName})이 지금 만석이라 돌아갈 자리가 없어요.\n`
                     + '이번 주 보강 횟수도 모두 사용해 시간 변경도 어렵습니다.\n코치에게 문의해주세요.');
                 return;
             }
             if (!confirm(`원래 수업(${mo.day}요일 ${mo.periodName})이 지금 만석이라 돌아갈 자리가 없어요.\n\n`
                 + '대신 보강을 다른 시간으로 옮길 수 있어요.\n확인을 누른 뒤 여석이 있는 칸을 선택해주세요.')) return;
-            setChangingMakeup(makeup);
-            if (modernStudent) setStudentTab('all');
+            startMakeupChange(makeupId);
             return;
         }
-        const cancelMsg = '이 보강 신청을 취소하시겠습니까?\n\n'
+        const cancelMsg = originalStarted ? `원래 수업(${mo.day}요일 ${mo.periodName})이 이미 지나 돌아갈 수업이 없어요.\n`
+            + '지금 취소하면 이 수업 1회는 사라지고, 종료일도 늘어나지 않아요.\n\n'
+            + (canChange ? '못 오시는 거라면 취소 대신 [시간 변경]으로 다른 시간에 들으실 수 있어요.\n\n' : '')
+            + '그래도 보강을 취소할까요?'
+            : '이 보강 신청을 취소하시겠습니까?\n\n'
             + (mo ? `취소하면 원래 수업(${mo.day}요일 ${mo.periodName})에 출석하셔야 해요.\n` : '')
             + '보강은 취소해도 이번 주 횟수가 복구되지 않습니다.\n'
             + (remaining > 0
@@ -661,8 +674,32 @@ function CurrentWeekStudentSchedule({
         }
     }
 
+    /** 보강 '시간 변경' 시작 — 보강 시간표에서 옮길 빈자리를 고르게 한다(2026-12-24 사용자 결정). */
+    function startMakeupChange(makeupId) {
+        if (readOnly) { alert('실데이터 조회 전용 화면에서는 신청·취소를 할 수 없습니다.'); return; }
+        if (!validateStudentDataReady() || isSubmittingMakeup) return;
+        const makeup = activeMakeupRequests.find(m => m.id === makeupId);
+        const error = makeupChangeError(makeup);
+        if (error) { alert(error); return; }
+        setConvertingWait(null);
+        clearOriginal();
+        setFlowStep(null);
+        setFlowTarget(null);
+        setChangingMakeup(makeup);
+        if (modernStudent) setStudentTab('all');
+    }
+
+    function makeupChangeError(makeup) {
+        if (!makeup || makeup.status !== 'active') return '이미 바뀌었거나 끝난 보강이에요.';
+        if (makeup.swapWith) return `${makeup.swapWith}님과 맞교환한 수업이라 취소하거나 바꿀 수 없어요.`;
+        if (forceMode) return '';
+        if (isClassWithinMinutes(makeup.makeupClass.date, makeup.makeupClass.period, 60)) return '보강 수업 시작 1시간 전부터는 시간을 바꿀 수 없어요.';
+        if (!canAffordMakeupChange(makeup, myWeekCommitments, makeupWeeklyLimit)) return '이 보강은 이미 한 번 바꿨고, 이번 주 보강 횟수도 모두 사용해 더 바꿀 수 없어요.';
+        return '';
+    }
+
     /**
-     * 원래 수업이 만석일 때의 '보강 시간 변경' — 새 보강을 만들고 기존 보강을 취소한다.
+     * '보강 시간 변경' — 새 보강 생성과 기존 보강 취소를 한 번에 처리한다.
      * 원래 수업은 그대로이므로 종료일 재계산(휴일 보강)은 결과가 같아 생략.
      */
     async function submitMakeupChange(newSlot) {
@@ -670,8 +707,11 @@ function CurrentWeekStudentSchedule({
         if (!validateStudentDataReady()) return;
         const target = changingMakeup;
         if (!target) return;
+        const changeError = makeupChangeError(target);
+        if (changeError) { alert(changeError); setChangingMakeup(null); return; }
         const oc = target.originalClass;
         const mc = target.makeupClass;
+        const free = isFreeMakeupChange(target);
 
         if (newSlot.day === mc.day && newSlot.period === mc.period && newSlot.date === mc.date) {
             alert('지금 신청된 보강과 같은 시간이에요.\n다른 시간을 선택해주세요.');
@@ -693,13 +733,12 @@ function CurrentWeekStudentSchedule({
         }
         if (!confirmEndDateShift(oc, newSlot)) return;
         if (!confirm(`보강 시간을 옮길까요?\n\n${mc.day}요일 ${mc.periodName} → ${newSlot.day}요일 ${newSlot.periodName}\n`
-            + `(원래 수업: ${oc.day}요일 ${oc.periodName})\n\n※ 변경도 이번 주 보강 1회로 계산됩니다.`)) return;
+            + `(원래 수업: ${oc.day}요일 ${oc.periodName})\n\n${free ? '※ 이번 변경은 보강 횟수에 포함되지 않아요. 다음 변경부터는 1회로 계산돼요.' : '※ 이번 변경은 이번 주 보강 1회로 계산돼요.'}`)) return;
 
         setIsSubmittingMakeup(true);
         try {
             if (!(await isSeatStillOpen(newSlot))) return;
-            await createMakeupRequest(user.username, oc, newSlot);
-            await cancelMakeupRequest(target.id);
+            await changeMakeupRequest(target.id, newSlot, free);
             await notifyMakeupSeatFreed(mc); // 비운 기존 보강 자리 → 대기자 알림
             setChangingMakeup(null);
             if (modernStudent) setStudentTab('mine');
@@ -1453,17 +1492,17 @@ function CurrentWeekStudentSchedule({
                 else if (isClassDisabled(day, period.id)) reason = label = '수업 없음';
                 else if (isSlotLocked(day, period.id)) reason = label = '신청 불가';
                 else if (isMyHoldingDate?.(date)) reason = label = '홀딩';
-                else if (classStartMs(slot) - now.getTime() <= (data.isFull && !convertingWait ? 0 : 120 * 60 * 1000)) reason = label = '마감';
+                else if (classStartMs(slot) - now.getTime() <= (data.isFull && !convertingWait && !changingMakeup ? 0 : 120 * 60 * 1000)) reason = label = '마감';
                 else if (pickable) label = isPickedSource ? '옮길 수업 ✓' : '눌러서 선택';
                 else if (session && ['regular', 'makeup'].includes(session.type)) reason = label = session.type === 'makeup' ? '내 보강' : '내 수업';
                 else if (isOwnSlot(slot)) reason = label = '내 시간표';
                 else if (source && wouldDoubleBookStudent(source, day, date, otherMakeups)) reason = label = '선택 불가';
-                else if (myQuotaUsed >= makeupWeeklyLimit) reason = '이번 주 보강 횟수를 모두 사용했어요.';
+                else if (!quotaAllowsTarget) reason = '이번 주 보강 횟수를 모두 사용했어요.';
                 if (existingWait) { reason = ''; label = existingWait.status === 'notified' ? '자리 도착' : '대기 중'; }
                 // 대기로 고를 수 있는 만석 칸은 체크박스로 보여준다(여러 칸 선택 가능하다는 표시)
                 const checkable = waitPickMode && data.isFull && !reason && !existingWait;
                 if (checkable) label = isWaitPick ? '대기' : '만석';
-                if (convertingWait && data.isFull && !reason) reason = existingWait ? label : (label = '만석');
+                if ((convertingWait || changingMakeup) && data.isFull && !reason) reason = existingWait ? label : (label = '만석');
                 return <StudentMakeupSlot key={date} session={session} now={now} label={label} reason={reason}
                     isFull={data.isFull} existingWait={existingWait} checked={checkable ? isWaitPick : undefined}
                     waitCount={data.isFull && !reason ? getSeatWaitCount(date, day, period.id) : 0}
@@ -1502,12 +1541,12 @@ function CurrentWeekStudentSchedule({
                 membership={membership} waitPickMode={waitPickMode} source={changingMakeup?.originalClass || convertingWait?.originalClass || selectedOriginalClass} quotaUsed={myQuotaUsed} quotaLimit={makeupWeeklyLimit}
                 waits={validWaits} onWaitlist={handleWaitlistChipClick} onKeepWait={handleKeepAfterOriginal} onConvertWait={startWaitConversion} onCancelWaitGroup={handleCancelWaitGroup}
                 swapOffers={acceptSwapRequest && !readOnly && !studentRequestDataError ? swapOffersFor(swapEntries, user?.username, checkSwap) : []}
-                onMakeup={startStudentMakeup} onCancelMakeup={handleMakeupCancel} onNavigate={onNavigate}
+                onMakeup={startStudentMakeup} onCancelMakeup={handleMakeupCancel} onChangeMakeup={startMakeupChange} changingMakeup={changingMakeup} onNavigate={onNavigate}
                 swapBoard={acceptSwapRequest && <MakeupSwapBoard entries={swapEntries}
                     myName={user?.username} check={checkSwap} onAccept={handleSwapAccept} quotaUsed={myQuotaUsed} quotaLimit={makeupWeeklyLimit}
                     readOnly={readOnly} disabledReason={studentRequestDataError} />}
             >
-                {changingMakeup && <div className="student-class-notice"><strong>보강 시간 변경 중</strong><p>원래 수업이 만석이에요. 다른 빈자리를 선택해주세요.</p><button type="button" className="student-class-link" onClick={() => setChangingMakeup(null)}>변경 그만두기</button></div>}
+                {changingMakeup && <div className="student-class-notice"><strong>보강 시간 변경 중</strong><p>지금 보강은 {classLabel(changingMakeup.makeupClass)}이에요. 옮길 빈자리를 누르세요. 고르기 전까지 지금 보강은 그대로 유지돼요.</p><p>{isFreeMakeupChange(changingMakeup) ? '이번 변경은 보강 횟수에 포함되지 않아요.' : '이번 변경은 이번 주 보강 1회로 계산돼요.'}</p><button type="button" className="student-class-link" onClick={() => setChangingMakeup(null)}>변경 그만두기</button></div>}
                 {convertingWait && <div className="student-class-notice"><strong>대기를 보강으로 변경 중</strong><p>{classLabel(convertingWait.originalClass)} 수업을 옮길 빈자리를 선택해주세요. 고르면 {classLabel(convertingWait)} 대기는 취소돼요.</p><button type="button" className="student-class-link" onClick={() => setConvertingWait(null)}>변경 그만두기</button></div>}
                 {!studentRequestDataError && renderModernGrid()}
                 {/* 고른 만석 칸이 있으면 화면 아래에 따라붙는 실행 줄 */}
@@ -1553,7 +1592,7 @@ function CurrentWeekStudentSchedule({
                 </div>
             )}
 
-            {/* 보강 시간 변경 모드 — 원래 수업이 만석이라 '그냥 취소'가 불가능한 경우 */}
+            {/* 보강 시간 변경 모드 */}
             {isRealStudent && changingMakeup && (
                 <div style={{
                     margin: '0 0 12px',
@@ -1567,8 +1606,6 @@ function CurrentWeekStudentSchedule({
                 }}>
                     <strong>보강 시간 변경 중</strong>
                     <div style={{ marginTop: '4px' }}>
-                        원래 수업({changingMakeup.originalClass.day}요일 {changingMakeup.originalClass.periodName})이 만석이라
-                        그냥 돌아갈 수 없어요.<br />
                         <strong>여석이 있는 칸</strong>을 눌러 옮길 시간을 선택해주세요.
                     </div>
                     <button
@@ -1603,7 +1640,10 @@ function CurrentWeekStudentSchedule({
                                     {!held && makeup.status === 'completed' && <span style={{ marginLeft: '6px', color: '#2a8f46', fontWeight: 700 }}>완료</span>}
                                 </div>
                                 {!held && makeup.status === 'active' && (forceMode || !isClassWithinMinutes(makeup.makeupClass.date, makeup.makeupClass.period, 60)) && (
-                                    <button className="banner-cancel-btn" onClick={() => handleMakeupCancel(makeup.id)}>취소</button>
+                                    <>
+                                        <button className="banner-cancel-btn" onClick={() => handleMakeupCancel(makeup.id)}>취소</button>
+                                        <button className="banner-cancel-btn" onClick={() => startMakeupChange(makeup.id)}>시간 변경</button>
+                                    </>
                                 )}
                             </div>
                         );
@@ -1667,7 +1707,7 @@ function CurrentWeekStudentSchedule({
                         <div className="student-class-route"><div><span>원래 수업</span><strong>{classLabel(selectedOriginalClass)}</strong></div><span aria-hidden="true">↓</span><div><span>{flowWaiting ? (flowWaitTargets.length > 1 ? `대기할 수업 ${flowWaitTargets.length}곳 (먼저 성사되는 한 곳)` : '대기할 수업') : '보강 수업'}</span>{flowWaiting ? flowWaitTargets.map(slot => <strong key={`${slot.date}-${slot.period}`}>{classLabel(slot)}</strong>) : <strong>{classLabel(flowTarget)}</strong>}</div></div>
                         <p className="student-class-help">{flowWaiting ? (flowWaitTargets.length > 1 ? '자리가 나거나 맞교환이 되는 한 곳으로 옮겨지고, 나머지 대기는 자동으로 취소돼요. 그 전까지 원래 수업은 유지돼요.' : '자리를 수락하기 전까지 원래 수업은 유지돼요.') : '확정하면 원래 수업 대신 선택한 시간에 참석해요.'}</p>
                         {flowSourceSession?.type === 'holiday' && <p className="student-class-notice">휴일 수업을 미리 수강하면 수강 종료일이 앞당겨질 수 있어요.</p>}
-                        <p className="student-class-help">{flowWaiting ? <>대기는 보강이 확정될 때 1회를 써요 (지금 {myWeekCommitments}/{makeupWeeklyLimit}회)<br />그 전에 보강 횟수를 다 쓰면 자리가 나도 안내되지 않고 대기가 취소돼요.</> : <>신청 후 이번 주 보강 {myWeekCommitments + 1}/{makeupWeeklyLimit}회<br />보강을 취소해도 사용 횟수는 돌아오지 않아요.</>}</p>
+                        <p className="student-class-help">{flowWaiting ? <>대기는 보강이 확정될 때 1회를 써요 (지금 {myWeekCommitments}/{makeupWeeklyLimit}회)<br />그 전에 보강 횟수를 다 쓰면 자리가 나도 안내되지 않고 대기가 취소돼요.</> : <>신청 후 이번 주 보강 {myWeekCommitments + 1}/{makeupWeeklyLimit}회<br />확정한 뒤 시간 변경은 1번까지 횟수에 포함되지 않아요.<br />보강을 취소해도 사용 횟수는 돌아오지 않아요.</>}</p>
                         {(flowSourceError || flowTargetError) && <p className="student-class-notice" role="alert">{flowSourceError || flowTargetError}</p>}
                         {flowWaiting && !waitPicks.length && flowMoreWaits > 0 && !flowSourceError && !flowTargetError && !readOnly && <button type="button" className="student-class-button student-class-multi-wait" disabled={isSubmittingWaitlist} onClick={startMultiWait}>대기 여러 곳 하기 ({flowMoreWaits}곳 더 가능)</button>}
                         <div className="student-class-actions"><button type="button" className="student-class-button" disabled={isSubmittingMakeup || isSubmittingWaitlist} onClick={closeStudentFlow}>다른 시간 선택</button><button type="button" className="student-class-button primary" disabled={readOnly || Boolean(flowSourceError || flowTargetError) || isSubmittingMakeup || isSubmittingWaitlist} onClick={flowWaiting ? handleWaitlistRequestSubmit : handleMakeupSubmit}>{readOnly ? '실데이터 조회 전용' : isSubmittingMakeup || isSubmittingWaitlist ? '신청 중…' : flowWaiting ? (flowWaitTargets.length > 1 ? `${flowWaitTargets.length}곳 대기 신청` : '대기 신청') : '보강 확정'}</button></div>

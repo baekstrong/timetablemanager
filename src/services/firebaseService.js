@@ -29,6 +29,7 @@ import { scoreToTier, computeActiveScore, compareTiers } from '../utils/tiers';
 import { getUnpaidStudentNames } from '../utils/studentList';
 import { xpToGrade, gradeRank, FEMALE_COEF, recordVolume, resolveCoef } from '../utils/grades';
 import { swapLockId } from '../utils/makeupSwap';
+import { isFreeMakeupChange } from '../utils/makeupQuota';
 import { PR_REP_THRESHOLDS } from '../data/mockData';
 
 // ============================================
@@ -279,6 +280,41 @@ export const cancelMakeupRequest = async (requestId) => {
         await updateDocStatus('makeupRequests', requestId, { status: 'cancelled' });
         console.log('보강 신청 취소 완료');
     });
+};
+
+/**
+ * 보강 시간 변경 — 새 보강 생성과 기존 보강 취소를 한 트랜잭션으로 묶는다(둘 다 되거나 둘 다 안 됨).
+ * 첫 변경이면 freeChange:true(주간 횟수에서 제외), 두 번째부터 false. 판정은 서버의 최신 문서로 한다.
+ * expectFree: 확인창에서 무료라고 안내했는지 — 그 사이 다른 기기에서 바꿨으면 안내와 달라지므로 멈춘다.
+ */
+export const changeMakeupRequest = async (requestId, makeupClass, expectFree) => {
+    return safeWrite(() => runTransaction(db, async (tx) => {
+        const oldRef = doc(db, 'makeupRequests', requestId);
+        const snap = await tx.get(oldRef);
+        const old = snap.exists() ? snap.data() : null;
+        if (!old || old.status !== 'active' || old.swapWith || isFreeMakeupChange(old) !== expectFree) {
+            throw new Error('그 사이 보강 신청이 바뀌었어요. 화면을 새로고침한 뒤 다시 확인해주세요.');
+        }
+        const newRef = doc(collection(db, 'makeupRequests'));
+        tx.set(newRef, {
+            studentName: old.studentName,
+            originalClass: old.originalClass,
+            makeupClass: {
+                date: makeupClass.date,
+                day: makeupClass.day,
+                period: makeupClass.period,
+                periodName: makeupClass.periodName
+            },
+            status: 'active',
+            changedFrom: requestId,
+            freeChange: expectFree,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        });
+        // 규칙상 수강생은 기존 보강의 status·updatedAt만 바꿀 수 있다.
+        tx.update(oldRef, { status: 'cancelled', updatedAt: serverTimestamp() });
+        return { success: true, id: newRef.id };
+    }));
 };
 
 export const completeMakeupRequest = async (requestId) => {

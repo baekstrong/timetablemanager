@@ -6,6 +6,7 @@ import { holdingEntryState } from '../../utils/holdingEligibility';
 import ReviewModal from '../../features/today/ReviewModal';
 import { courseNoticeSession } from '../../utils/courseNoticeSession';
 import { groupWaits, MAX_WAIT_TARGETS } from '../../utils/makeupSwap';
+import { isFreeMakeupChange, canAffordMakeupChange } from '../../utils/makeupQuota';
 import './StudentClassView.css';
 
 const STATUS_TAGS = { makeup: 'makeup', moved: 'makeupMoved', absence: 'absent', holding: 'holding' };
@@ -18,7 +19,7 @@ export default function StudentClassView({
     days, sessions = [], now, tab, onTabChange, readOnly = false, suppressCourseNotice = false,
     loading = false, error = '', onRetry, studentName, membership, source, waitPickMode = false, quotaUsed, quotaLimit,
     requestUnavailableReason = '', requestError = '',
-    waits = [], onWaitlist, onKeepWait, onConvertWait, onCancelWaitGroup, onMakeup, onCancelMakeup, onNavigate, swapBoard = null, swapOffers = [], topNotice = null, children,
+    waits = [], onWaitlist, onKeepWait, onConvertWait, onCancelWaitGroup, onMakeup, onCancelMakeup, onChangeMakeup, changingMakeup = null, onNavigate, swapBoard = null, swapOffers = [], topNotice = null, children,
 }) {
     const [selection, setSelection] = useState(null);
     const [dismissedCourseNotice, setDismissedCourseNotice] = useState('');
@@ -85,6 +86,7 @@ export default function StudentClassView({
                     const holdingEntry = holdingEntryState(session.date, session.period, now);
                     const swapped = session.type === 'makeup' && Boolean(session.makeup?.swapWith);
                     const canCancel = session.type === 'makeup' && !swapped && classStartMs(session) - now.getTime() > 60 * 60 * 1000;
+                    const canAfford = canAffordMakeupChange(session.makeup, quotaUsed, quotaLimit);
                     return <div className="student-class-session" key={`${session.date}-${session.period}`}>
                         <div className="student-class-eyebrow">{selectedDate ? '선택한 수업' : '이 주의 다음 수업'}<ClassStatusChip session={session} now={now} detail /></div>
                         <div className="student-class-time">{classTime(session)}</div><p className="student-class-date">{classLabel(session).split(' ')[0]} · {session.periodName}</p>
@@ -96,8 +98,10 @@ export default function StudentClassView({
                         {session.type === 'freeWorkoutAttendance' && <p className="student-class-help">자율운동 출석 기록이에요.</p>}
                         {!past && ['regular', 'holiday', 'makeup'].includes(session.type) && <>
                             {session.type !== 'makeup' && unavailable && <p className="student-class-help">{unavailable}</p>}
-                            <div className="student-class-actions">{session.type === 'makeup' ? <button type="button" className="student-class-button primary" disabled={readOnly || !canCancel || Boolean(requestUnavailableReason)} onClick={() => onCancelMakeup(session.makeup.id)}>보강 취소</button> : <button type="button" className="student-class-button primary" disabled={readOnly || Boolean(unavailable)} onClick={() => onMakeup(session)}>다른 시간으로 옮기기</button>}{session.type !== 'holiday' && <button type="button" className="student-class-button" disabled={holdingEntry.disabled} onClick={() => onNavigate?.('holding', session.date)}>{holdingEntry.label}</button>}</div>
-                            {session.type === 'makeup' && !canCancel && <p className="student-class-help">{swapped ? '맞교환한 수업은 취소할 수 없어요.' : '보강 수업 시작 1시간 전까지 취소할 수 있어요.'}</p>}
+                            {session.type === 'makeup' && <button type="button" className="student-class-button primary student-class-change-makeup" disabled={readOnly || !canCancel || !canAfford || Boolean(requestUnavailableReason)} onClick={() => onChangeMakeup?.(session.makeup.id)}>시간 변경</button>}
+                            <div className={`student-class-actions${session.type === 'makeup' ? ' is-secondary' : ''}`}>{session.type === 'makeup' ? <button type="button" className="student-class-button" disabled={readOnly || !canCancel || Boolean(requestUnavailableReason)} onClick={() => onCancelMakeup(session.makeup.id)}>보강 취소</button> : <button type="button" className="student-class-button primary" disabled={readOnly || Boolean(unavailable)} onClick={() => onMakeup(session)}>다른 시간으로 옮기기</button>}{session.type !== 'holiday' && <button type="button" className="student-class-button" disabled={holdingEntry.disabled} onClick={() => onNavigate?.('holding', session.date)}>{holdingEntry.label}</button>}</div>
+                            {canCancel && <p className="student-class-help">{isFreeMakeupChange(session.makeup) ? '첫 시간 변경은 보강 횟수에 포함되지 않아요.' : canAfford ? '한 번 더 바꾸면 이번 주 보강 1회로 계산돼요.' : '이미 한 번 바꿨고, 이번 주 보강 횟수도 모두 사용해 더 바꿀 수 없어요.'}</p>}
+                            {session.type === 'makeup' && !canCancel && <p className="student-class-help">{swapped ? '맞교환한 수업은 취소하거나 바꿀 수 없어요.' : '보강 수업 시작 1시간 전까지 바꾸거나 취소할 수 있어요.'}</p>}
                         </>}
                         {past && <p className="student-class-help">이미 시작했거나 지난 수업이에요.</p>}
                     </div>;
@@ -136,10 +140,10 @@ export default function StudentClassView({
                     : <><h3>어떤 수업을 옮길까요?</h3><p>시간표에서 <strong>‘눌러서 선택’</strong>이라고 쓰인 내 수업 칸을 누르세요.</p></>}</div>
                 <span>{quotaUsed}/{quotaLimit}회 사용</span>
             </div>
-            {quotaUsed >= quotaLimit && <p className="student-class-notice">이번 주 보강 횟수를 모두 사용했어요.{waits.length > 0 && ' 걸어 둔 대기는 자리가 나도 안내되지 않고 취소돼요.'}</p>}
+            {quotaUsed >= quotaLimit && !changingMakeup && <p className="student-class-notice">이번 주 보강 횟수를 모두 사용했어요.{waits.length > 0 && ' 걸어 둔 대기는 자리가 나도 안내되지 않고 취소돼요.'}</p>}
             {children}
             <p className="student-class-help">대기 신청만으로 수업이 이동하지 않아요. 자리가 나면 직접 수락해요.</p>
-            <details className="student-class-policy"><summary>보강 신청·취소 기준</summary><p>원래 수업과 보강 수업 모두 시작 2시간 전까지 신청할 수 있어요. 취소는 보강 수업 시작 1시간 전까지 가능해요.</p><p>보강 대기 중인 수업은 원래 수업 시작 전까지 내 일정의 대기 카드에서 다른 시간 보강으로 바꿀 수 있어요.</p><p>이번 주 신청 한도는 {quotaLimit}회예요. 취소한 보강도 사용 횟수에 포함돼요. 대기는 보강이 확정될 때 1회로 세요. 단, 자리가 났을 때 이번 주 횟수를 다 썼다면 안내 없이 대기가 취소돼요.</p><p>원래 수업이 만석이면 취소로 돌아갈 수 없어요. 남은 횟수가 있으면 다른 시간으로 변경할 수 있어요.</p></details>
+            <details className="student-class-policy"><summary>보강 신청·취소 기준</summary><p>원래 수업과 보강 수업 모두 시작 2시간 전까지 신청할 수 있어요. 시간 변경과 취소는 보강 수업 시작 1시간 전까지 가능해요.</p><p>보강 한 건당 첫 시간 변경은 횟수에 포함되지 않아요. 두 번째 변경부터는 1회로 계산돼요. 원래 수업이 이미 지난 뒤 취소하면 그 수업은 사라져요.</p><p>보강 대기 중인 수업은 원래 수업 시작 전까지 내 일정의 대기 카드에서 다른 시간 보강으로 바꿀 수 있어요.</p><p>이번 주 신청 한도는 {quotaLimit}회예요. 취소한 보강도 사용 횟수에 포함돼요. 대기는 보강이 확정될 때 1회로 세요. 단, 자리가 났을 때 이번 주 횟수를 다 썼다면 안내 없이 대기가 취소돼요.</p><p>원래 수업이 만석이면 취소로 돌아갈 수 없어요. 대신 다른 시간으로 변경할 수 있어요.</p></details>
         </>}
     </div>;
 }

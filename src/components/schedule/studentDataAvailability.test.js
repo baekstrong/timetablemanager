@@ -18,7 +18,7 @@ vi.mock('../../hooks/useWeeklyData', () => ({ useWeeklyData: () => harness.weekl
 vi.mock('../../contexts/GoogleSheetsContext', () => ({ useGoogleSheets: () => harness.sheets }));
 vi.mock('../../services/firebaseService', () => ({
     getActiveMakeupRequests: vi.fn(), getWeekMakeupRequests: vi.fn(), createMakeupRequest: vi.fn(),
-    cancelMakeupRequest: vi.fn(), completeMakeupRequest: vi.fn(), getHolidays: vi.fn(),
+    cancelMakeupRequest: vi.fn(), changeMakeupRequest: vi.fn(), completeMakeupRequest: vi.fn(), getHolidays: vi.fn(),
     createMakeupWaitlist: vi.fn(), getActiveMakeupWaitlists: vi.fn(), updateMakeupWaitlistStatus: vi.fn(),
     acceptMakeupWaitlist: vi.fn(), declineMakeupWaitlist: vi.fn(), keepMakeupWaitlistAfterOriginal: vi.fn(), cancelAbsence: vi.fn(), getDisabledClasses: vi.fn(),
     getLockedSlots: vi.fn(), getNewStudentRegistrations: vi.fn(), createWaitlistRequest: vi.fn(),
@@ -50,10 +50,10 @@ const elements = node => Array.isArray(node) ? node.flatMap(elements)
     : React.isValidElement(node) ? [node, ...elements(node.props.children)] : [];
 const textOf = node => Array.isArray(node) ? node.map(textOf).join('')
     : React.isValidElement(node) ? textOf(node.props.children) : typeof node === 'string' ? node : '';
-const serviceNames = ['getActiveMakeupRequests', 'getWeekMakeupRequests', 'createMakeupRequest', 'cancelMakeupRequest', 'completeMakeupRequest', 'getHolidays', 'createMakeupWaitlist', 'getActiveMakeupWaitlists', 'updateMakeupWaitlistStatus', 'acceptMakeupWaitlist', 'declineMakeupWaitlist', 'onSeatFreed', 'processHolidayMakeupEndDate'];
-const renderStudent = ({ waiting = false, respondingWaitlist = null, ...overrides } = {}) => {
+const serviceNames = ['getActiveMakeupRequests', 'getWeekMakeupRequests', 'createMakeupRequest', 'cancelMakeupRequest', 'changeMakeupRequest', 'completeMakeupRequest', 'getHolidays', 'createMakeupWaitlist', 'getActiveMakeupWaitlists', 'updateMakeupWaitlistStatus', 'acceptMakeupWaitlist', 'declineMakeupWaitlist', 'onSeatFreed', 'processHolidayMakeupEndDate'];
+const renderStudent = ({ waiting = false, respondingWaitlist = null, history = [], changing = null, ...overrides } = {}) => {
     harness.cursor = 0;
-    harness.states = [new Date(), 'all', 0, 'loaded', 'confirm', target, waiting, false, target, original, [], false, null, [], false, target, original, respondingWaitlist, false];
+    harness.states = [new Date(), 'all', 0, 'loaded', 'confirm', target, waiting, false, target, original, history, false, changing, [], false, target, original, respondingWaitlist, false];
     const services = Object.fromEntries(serviceNames.map(name => [name, vi.fn().mockResolvedValue(name === 'processHolidayMakeupEndDate' ? { updated: false } : [])]));
     const props = {
         user, studentData: student, weekDates, weekAbsences: [], weekWaitlist: [],
@@ -337,5 +337,36 @@ describe('확인창을 연 뒤 발생한 조회 실패', () => {
         expect(submit.props.disabled).toBe(false);
         await submit.props.onClick();
         expect(services[waiting ? 'createMakeupWaitlist' : 'createMakeupRequest']).toHaveBeenCalledOnce();
+    });
+
+    // 2026-12-24: 보강 '시간 변경'. 지금은 9/16(수) 09:00, 화·목 5교시 수강.
+    const makeupOf = (originalClass, extra = {}) => ({ id: 'm1', status: 'active', originalClass, makeupClass: { date: '2026-09-17', day: '목', period: 4, periodName: '4교시' }, ...extra });
+    const passed = { date: '2026-09-15', day: '화', period: 5, periodName: '5교시' };
+
+    it('원래 수업이 이미 지난 보강을 취소하려 하면 수업이 사라진다고 알리고, 그만두면 취소하지 않는다', async () => {
+        const ask = vi.fn(() => false);
+        vi.stubGlobal('confirm', ask);
+        const { nodes, services } = renderStudent({ history: [makeupOf(passed)] });
+        await nodes.find(node => node.type === StudentClassView).props.onCancelMakeup('m1');
+        expect(ask.mock.calls[0][0]).toContain('1회는 사라지고');
+        expect(ask.mock.calls[0][0]).not.toContain('출석하셔야');
+        expect(services.cancelMakeupRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['첫 변경은 횟수를 다 썼어도 된다', {}, true],
+        ['이미 바꾼 보강은 횟수를 다 쓰면 막는다', { freeChange: true }, false],
+        ['맞교환한 보강은 막는다', { swapWith: '이학생' }, false],
+        ['보강 1시간 전부터는 막는다', { makeupClass: { date: '2026-09-16', day: '수', period: 1, periodName: '1교시' } }, false],
+    ])('시간 변경: %s', async (_label, extra, allowed) => {
+        vi.stubGlobal('confirm', vi.fn(() => true));
+        const makeup = makeupOf(passed, extra);
+        const used = [makeup, { id: 'x', status: 'cancelled' }, { id: 'y', status: 'cancelled' }];
+        const { nodes, services } = renderStudent({ history: used, changing: makeup });
+        const slot = nodes.find(node => node.props.ariaLabel?.startsWith('9/16(수)') && node.props.ariaLabel.includes('자리') && !node.props.disabled);
+        if (extra.freeChange) { expect(slot).toBeUndefined(); return; } // 횟수가 없으면 칸 자체가 비활성
+        await slot.props.onClick();
+        await vi.waitFor(() => { if (allowed) expect(services.changeMakeupRequest).toHaveBeenCalledWith('m1', expect.objectContaining({ day: '수' }), true); });
+        if (!allowed) expect(services.changeMakeupRequest).not.toHaveBeenCalled();
     });
 });

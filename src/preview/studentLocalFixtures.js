@@ -51,6 +51,11 @@ export function createStudentReviewServices(onChange) {
             onChange(); return id;
         },
         cancelMakeupRequest: async id => update(makeups, id, { status: 'cancelled' }),
+        changeMakeupRequest: async (id, makeupClass, free) => {
+            const old = makeups.find(row => row.id === id);
+            makeups.push({ ...clone(old), id: `review-makeup-${++sequence}`, makeupClass: clone(makeupClass), changedFrom: id, freeChange: free });
+            update(makeups, id, { status: 'cancelled' });
+        },
         completeMakeupRequest: async id => update(makeups, id, { status: 'completed' }),
         getHolidays: async () => [],
         getHoldingsByWeek: async () => clone(holdings.filter(row => row.status === 'active')),
