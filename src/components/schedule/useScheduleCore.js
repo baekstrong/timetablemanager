@@ -336,7 +336,7 @@ export function useScheduleCore({
             const schedule = student['요일 및 시간'] || '';
             const payment = student['결제금액'] || student['결제\n금액'] || '';
             const endDateFormatted = `${endDate.getMonth() + 1}/${endDate.getDate()}`;
-            return { name, schedule, payment, endDate: endDateFormatted };
+            return { name, schedule, payment, endDate: endDateFormatted, ...(student._registeredMonths ? { registeredMonths: student._registeredMonths } : {}) };
         }).sort((a, b) => getScheduleSortKey(a.schedule) - getScheduleSortKey(b.schedule));
     }, [user, students, getEffectiveEndDate]);
 

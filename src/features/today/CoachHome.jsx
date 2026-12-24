@@ -27,7 +27,7 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
     useEffect(() => {
         let alive = true;
         readCoachNotes().then(value => { if (alive) { setNotes(value); setNotesReady(true); } }).catch(() => { if (alive) setError('코치 메모를 불러오지 못했습니다. 새로고침해주세요.'); });
-        // 실패하면 리뷰 부탁 표시만 생략한다. 마지막 수업 안내는 그대로 보인다.
+        // 실패하면 리뷰 부탁 표시만 생략한다. 마지막 수업·미재등록 안내는 그대로 보인다.
         const loadReviewAsked = () => readReviewRequests().then(value => { if (alive) setReviewAsked(value); }).catch(() => {});
         void loadReviewAsked();
         const timer = setInterval(() => setNow(new Date()), 15_000);
@@ -125,7 +125,7 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
         else if (item.type === 'newWaitlist') onNavigate('newstudents', { filter: 'waitlist', approveId: item.regId });
     };
     async function markReview(name) {
-        if (!confirm(`${name}님에게 리뷰를 부탁하셨나요?\n확인을 누르면 이 수강생은 다시 표시되지 않습니다.`)) return;
+        if (!confirm(`${name}님에게 리뷰를 부탁하셨나요?\n확인을 누르면 이 수강생의 리뷰 부탁은 다시 표시되지 않습니다.`)) return;
         try {
             const date = new Date().toLocaleDateString('sv-SE');
             await markReviewRequested(name, date);
