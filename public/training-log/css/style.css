@@ -392,10 +392,11 @@ body.modal-open {
 #exerciseSuggestions>button { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:48px; padding:12px; border:0; border-bottom:1px solid #EFEFF0; font-size:13px; text-align:left; background:#fff; }
 #exerciseSuggestions>button:hover,#exerciseSuggestions>button:focus-visible { background:#329BE71A; }
 #exerciseSuggestions small { color:#327AB8; font-size:10px; white-space:nowrap; }
-.student-reference-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:16px; }
+.student-reference-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-top:16px; }
 .student-reference-heading label { display:flex; flex-direction:column; gap:2px; color:rgba(0,0,0,.6); font-size:10px; }
 .student-reference-heading select { max-width:180px; color:rgba(0,0,0,.85); font-size:12px; background:#fff; border:0; }
-.student-reference-heading button { color:#327AB8; font-size:11px; background:none; }
+.student-reference-actions { display:flex; gap:12px; margin-left:auto; }
+.student-reference-heading button { color:#327AB8; font-size:11px; background:none; white-space:nowrap; }
 .student-reference-feedback { font-size:12px; line-height:1.8; background:#F7F7F8; padding:10px; border-radius:8px; margin-bottom:12px; }
 .student-set-row { background:#F7F7F8; border:0; padding:12px 10px; border-radius:8px; margin:10px 0; }
 .student-previous-set { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px; font-size:11px; color:rgba(0,0,0,.6); }

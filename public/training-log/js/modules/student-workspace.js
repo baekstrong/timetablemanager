@@ -322,7 +322,7 @@ export function renderStudentReference(message = '') {
     if (!container) return;
     if (!activeExercise) { container.innerHTML = ''; return; }
     const selected = references[selectedReference];
-    container.innerHTML = message ? `<p class="student-help" role="status">${escapeHTML(message)}</p>` : !selected ? '<p class="student-help">이 종목의 지난 기록이 없어요. 작성할 날짜의 값을 직접 입력하세요.</p>' : `<div class="student-reference-heading"><label>지난 같은 운동 <select id="studentReferenceDate" onchange="selectStudentReference(this.value)">${references.map((reference, index) => `<option value="${index}" ${index === selectedReference ? 'selected' : ''}>${escapeHTML(reference.date)} · ${reference.sets.length}세트</option>`).join('')}</select></label><button type="button" onclick="fillStudentPreviousValues()">지난 값 채우기</button></div><p class="student-help">참고용이에요. 지난 값은 버튼을 눌러야 입력돼요.</p>${selected.feedback.length ? `<p class="student-reference-feedback">코치 피드백 · ${selected.feedback.map(escapeHTML).join('<br>')}</p>` : ''}`;
+    container.innerHTML = message ? `<p class="student-help" role="status">${escapeHTML(message)}</p>` : !selected ? '<p class="student-help">이 종목의 지난 기록이 없어요. 작성할 날짜의 값을 직접 입력하세요.</p>' : `<div class="student-reference-heading"><label>지난 같은 운동 <select id="studentReferenceDate" onchange="selectStudentReference(this.value)">${references.map((reference, index) => `<option value="${index}" ${index === selectedReference ? 'selected' : ''}>${escapeHTML(reference.date)} · ${reference.sets.length}세트</option>`).join('')}</select></label><span class="student-reference-actions"><button type="button" onclick="fillStudentPreviousFirstSet()">첫 세트만 채우기</button><button type="button" onclick="fillStudentPreviousValues()">전체 채우기</button></span></div><p class="student-help">참고용이에요. 지난 값은 버튼을 눌러야 입력돼요.</p>${selected.feedback.length ? `<p class="student-reference-feedback">코치 피드백 · ${selected.feedback.map(escapeHTML).join('<br>')}</p>` : ''}`;
 }
 export function selectStudentReference(index) {
     selectedReference = Math.min(Math.max(Number(index) || 0, 0), Math.max(0, references.length - 1));
@@ -335,12 +335,14 @@ export function studentPreviousSetHTML(index) {
     const set = references[selectedReference]?.sets[index];
     return `<div class="student-previous-set"><span>지난 ${index + 1}세트</span><strong>${set ? escapeHTML(setSummary(set)) : '기록 없음'}</strong></div>`;
 }
-export function fillStudentPreviousValues() {
+function fillFromReference(pickSets, label) {
     const reference = references[selectedReference];
     if (!reference) return;
-    if (hasSetValues(state.currentSets) && !confirm('입력한 세트 값이 있어요. 선택한 지난 기록의 세트 값으로 바꿀까요?\n메모·통증·작성일은 그대로 유지돼요.')) return;
-    state.currentSets = cloneSets(reference.sets);
+    if (hasSetValues(state.currentSets) && !confirm(`입력한 세트 값이 있어요. 모두 지우고 선택한 지난 기록의 ${label} 값으로 바꿀까요?\n메모·통증·작성일은 그대로 유지돼요.`)) return;
+    state.currentSets = cloneSets(pickSets(reference.sets));
     renderSets(); saveStudentDraft();
-    setStatus(`${reference.date} 세트 값을 채웠어요. 작성할 날짜의 값에 맞게 수정하세요.`);
+    setStatus(`${reference.date} ${label} 값을 채웠어요. 작성할 날짜의 값에 맞게 수정하세요.`);
 }
+export function fillStudentPreviousValues() { fillFromReference(sets => sets, '전체 세트'); }
+export function fillStudentPreviousFirstSet() { fillFromReference(sets => sets.slice(0, 1), '첫 세트'); }
 if (typeof window !== 'undefined') window.addEventListener('pagehide', saveStudentDraft);
