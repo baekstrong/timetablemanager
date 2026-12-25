@@ -117,6 +117,8 @@ npm run build      # 프로덕션 빌드
 npm run preview    # 빌드 결과 미리보기
 npm run lint       # ESLint (eslint .)
 npm run test       # Vitest 단위 테스트 (vitest run)
+# 앱을 처음 켤 때 단계별 시간(가짜 서버·에뮬레이터, 운영 접속 없음). 결과: docs/startup-measurement-2026-12-25.md
+npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-strength "node scripts/measure-startup.mjs"
 ```
 
 ## 운영/버그 픽스 규칙
