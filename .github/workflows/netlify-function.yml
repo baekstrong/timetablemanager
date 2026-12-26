@@ -1,0 +1,47 @@
+name: Netlify 함수 배포
+
+# 사람이 직접 실행할 때만 돈다. 고른 함수 하나만 바꾸고 나머지는 운영 중인 것을 그대로 둔다.
+# 필요한 비밀값: NETLIFY_AUTH_TOKEN(Netlify 개인 토큰), FIREBASE_ADMIN_KEY(이미 있음)
+on:
+  workflow_dispatch:
+    inputs:
+      function:
+        description: 배포할 함수
+        type: choice
+        options: [push]
+        default: push
+      mode:
+        description: 확인만 할지 배포할지
+        type: choice
+        options: [확인만, 배포]
+        default: 확인만
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netlify-function
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm install --prefix "$RUNNER_TEMP/zip" --ignore-scripts @netlify/zip-it-and-ship-it@16.9.2
+      - name: 함수 확인·배포
+        env:
+          FUNCTION: ${{ inputs.function }}
+          FLAG: ${{ inputs.mode == '배포' && '--deploy' || '' }}
+          ZIP_TOOL_DIR: ${{ runner.temp }}/zip
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          FIREBASE_ADMIN_KEY: ${{ secrets.FIREBASE_ADMIN_KEY }}
+        run: node scripts/deploy-netlify-fn.mjs "$FUNCTION" $FLAG
