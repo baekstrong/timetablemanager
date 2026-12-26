@@ -84,7 +84,7 @@ const renderCourseNotice = overrides => {
 beforeEach(() => {
     courseNoticeSession.start();
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-09-16T09:00:00'));
+    vi.setSystemTime(new Date('2026-09-16T09:00:00+09:00'));
     vi.stubGlobal('React', React);
     vi.stubGlobal('document', { body: {} });
     vi.stubGlobal('alert', vi.fn());

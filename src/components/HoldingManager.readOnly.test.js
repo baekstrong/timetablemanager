@@ -67,7 +67,7 @@ const expectNoWrites = services => {
 describe('홀딩·결석 조회 전용 화면', () => {
     beforeEach(() => {
         vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-09-16T09:00:00'));
+        vi.setSystemTime(new Date('2026-09-16T09:00:00+09:00'));
         vi.stubGlobal('React', React);
         vi.stubGlobal('alert', vi.fn());
         vi.stubGlobal('confirm', vi.fn(() => true));
@@ -143,9 +143,9 @@ describe('홀딩·결석 조회 전용 화면', () => {
     });
 
     it('수업 2시간 전이 지나면 날짜 선택·신청·확정 버튼이 모두 비활성화된다', async () => {
-        vi.setSystemTime(new Date('2026-09-17T17:49:00'));
+        vi.setSystemTime(new Date('2026-09-17T17:49:00+09:00'));
         expect(button(render().nodes, '홀딩 신청하기').props.disabled).toBe(false);
-        vi.setSystemTime(new Date('2026-09-17T17:50:00'));
+        vi.setSystemTime(new Date('2026-09-17T17:50:00+09:00'));
         expect(button(render({ selectedDates: [] }).nodes, '9월 17일 수업 선택 불가').props.disabled).toBe(true);
         const { services, nodes } = render();
         expect(button(nodes, '홀딩 신청하기').props.disabled).toBe(true);
@@ -159,9 +159,9 @@ describe('홀딩·결석 조회 전용 화면', () => {
     });
 
     it('마감 전에 눌렀어도 서버에 마감 뒤 도착한 홀딩은 취소하고 시트에 쓰지 않는다', async () => {
-        vi.setSystemTime(new Date('2026-09-17T17:45:00'));
+        vi.setSystemTime(new Date('2026-09-17T17:45:00+09:00'));
         const { services, nodes } = render();
-        services.createHoldingRequest.mockResolvedValue({ id: 'late', createdAt: new Date('2026-09-17T18:06:57') });
+        services.createHoldingRequest.mockResolvedValue({ id: 'late', createdAt: new Date('2026-09-17T18:06:57+09:00') });
         vi.spyOn(console, 'error').mockImplementation(() => {});
         button(nodes, '신청 확정').props.onClick();
         await vi.runAllTimersAsync();

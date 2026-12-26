@@ -11,7 +11,7 @@ const rows = {
 let service;
 let reads;
 let failOld;
-const now = new Date(2026, 8, 28, 9);
+const now = new Date('2026-09-28T09:00:00+09:00');
 beforeEach(async () => {
     vi.resetModules();
     vi.useFakeTimers({ toFake: ['Date'] });

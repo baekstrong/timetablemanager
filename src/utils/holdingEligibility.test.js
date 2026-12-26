@@ -8,7 +8,7 @@ const student = {
     _prevRegistration: { '시작날짜': '260801', '종료날짜': '260828', '요일 및 시간': '월4금4', '주횟수': '2' },
     _nextRegistration: { '시작날짜': '261005', '종료날짜': '261030', '요일 및 시간': '월1수2금4', '주횟수': '3' },
 };
-const options = (over = {}) => ({ date: date('2026-09-17'), classInfo: getHoldingClass(date('2026-09-17'), student), requestType: 'holding', now: new Date('2026-09-17T17:49:00'), ...over });
+const options = (over = {}) => ({ date: date('2026-09-17'), classInfo: getHoldingClass(date('2026-09-17'), student), requestType: 'holding', now: new Date('2026-09-17T17:49:00+09:00'), ...over });
 
 describe('등록별 홀딩·결석 수업 자격', () => {
     it('다음 등록의 요일·교시·주횟수를 사용하며 현재 등록 요일을 만들지 않는다', () => {
@@ -52,17 +52,17 @@ describe('날짜 선택과 최종 확정의 공통 검증', () => {
     });
     it('확인창을 열 때 허용돼도 2시간 마감 정각에 확정하면 막는다', () => {
         expect(getHoldingRequestDateError(options())).toBeNull();
-        expect(getHoldingRequestDateError(options({ now: new Date('2026-09-17T17:50:00') }))).toContain('2시간');
+        expect(getHoldingRequestDateError(options({ now: new Date('2026-09-17T17:50:00+09:00') }))).toContain('2시간');
     });
     it('결석은 10분 전 정각에 막고 다음 등록의 실제 교시로 마감을 계산한다', () => {
-        expect(getHoldingRequestDateError(options({ requestType: 'absence', now: new Date('2026-09-17T19:40:00') }))).toContain('10분');
-        const next = { date: date('2026-10-05'), classInfo: getHoldingClass(date('2026-10-05'), student), now: new Date('2026-10-05T08:00:00') };
+        expect(getHoldingRequestDateError(options({ requestType: 'absence', now: new Date('2026-09-17T19:40:00+09:00') }))).toContain('10분');
+        const next = { date: date('2026-10-05'), classInfo: getHoldingClass(date('2026-10-05'), student), now: new Date('2026-10-05T08:00:00+09:00') };
         expect(getHoldingRequestDateError(options(next))).toContain('2시간');
     });
     it('취소는 홀딩 1시간 전/결석 시작 전, 알 수 없는 교시는 허용하지 않는다', () => {
-        expect(isBeforeHoldingDeadline(date('2026-10-05'), 1, 60, new Date('2026-10-05T09:00:00'))).toBe(false);
-        expect(isBeforeHoldingDeadline(date('2026-10-05'), 1, 0, new Date('2026-10-05T09:59:00'))).toBe(true);
-        expect(isBeforeHoldingDeadline(date('2026-10-05'), null, 0, new Date('2026-10-05T09:59:00'))).toBe(false);
+        expect(isBeforeHoldingDeadline(date('2026-10-05'), 1, 60, new Date('2026-10-05T09:00:00+09:00'))).toBe(false);
+        expect(isBeforeHoldingDeadline(date('2026-10-05'), 1, 0, new Date('2026-10-05T09:59:00+09:00'))).toBe(true);
+        expect(isBeforeHoldingDeadline(date('2026-10-05'), null, 0, new Date('2026-10-05T09:59:00+09:00'))).toBe(false);
     });
 });
 
@@ -115,7 +115,7 @@ describe('연장 홀딩일은 선택에 따라 하나씩 열린다', () => {
 });
 
 describe('내 수업 카드의 홀딩·결석 버튼', () => {
-    const at = time => holdingEntryState('2026-12-21', 5, new Date(`2026-12-21T${time}`));
+    const at = time => holdingEntryState('2026-12-21', 5, new Date(`2026-12-21T${time}+09:00`));
     it('2시간 전부터 홀딩 마감, 10분 전부터 비활성화', () => {
         expect(at('17:49:59')).toEqual({ disabled: false, label: '홀딩·결석' });
         expect(at('17:50:00')).toEqual({ disabled: false, label: '결석 신청 (홀딩 마감)' });

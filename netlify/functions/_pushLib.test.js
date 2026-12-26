@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import process from 'node:process';
+import { afterEach, describe, it, expect } from 'vitest';
 import { buildMessage, verifyPathFor, filterTargets } from './_pushLib.js';
 
 const coach = { name: '백관장', isCoach: true };
@@ -177,5 +178,22 @@ describe('makeupSwap 날짜·교시 형식 검증', () => {
     expect(buildMessage(req, { name: '가상B' }, { ...base, date: '피싱 링크 http://x' })).toBeNull();
     expect(buildMessage(req, { name: '가상B' }, { ...base, period: '9 클릭하세요' })).toBeNull();
     expect(buildMessage(req, { name: '가상B' }, { ...base, originalClass: { date: '2099-11-17', period: 'x' } })).toBeNull();
+  });
+});
+
+// 서버(Netlify)는 UTC로 돈다. 한국 자정을 로컬 날짜로 읽으면 9/1 수업이 '8/31(월)'로 나갔다(2026-12-26).
+describe('서버 시간대와 상관없이 수업 날짜 그대로 안내한다', () => {
+  const originalTZ = process.env.TZ;
+  afterEach(() => { if (originalTZ === undefined) delete process.env.TZ; else process.env.TZ = originalTZ; });
+
+  it.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles', 'Pacific/Auckland'])('%s', zone => {
+    process.env.TZ = zone;
+    const seat = date => buildMessage({ type: 'makeupSeat', waitlistId: 'w1' }, student, { status: 'notified', studentName: '박학생', date, period: 5 }).title;
+    expect(seat('2026-09-01')).toContain('9/1(화) 5교시');
+    expect(seat('2027-01-01')).toContain('1/1(금) 5교시');
+    expect(buildMessage({ type: 'makeupSwap', waitlistId: 'w1' }, student, {
+      status: 'accepted', studentName: '가상A', swapWith: '김수강',
+      date: '2026-12-31', period: 4, originalClass: { date: '2026-12-28', period: 5 },
+    }).body).toContain('12/28(월) 5교시 → 12/31(목) 4교시');
   });
 });

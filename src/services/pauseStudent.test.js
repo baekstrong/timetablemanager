@@ -3,14 +3,14 @@ import { countRemainingSessions, todaySessionDone, firstClassDayOnOrAfter, calcu
 
 describe('countRemainingSessions (양끝 포함, 공휴일 제외)', () => {
   it('화/목 주2회, 6/17~6/30 → 18·23·25·30 = 4회', () => {
-    expect(countRemainingSessions(new Date('2026-06-17'), new Date('2026-06-30'), '화5목5', [])).toBe(4);
+    expect(countRemainingSessions(new Date('2026-06-17T00:00:00'), new Date('2026-06-30T00:00:00'), '화5목5', [])).toBe(4);
   });
   it('미리등록 주2회 한 달치(시작일부터, 8번째 수업일까지) → 8회', () => {
     // 월/목 주2회, 7/2(목)~7/27(월): 2,6,9,13,16,20,23,27 = 8 (calculateEndDate가 잡는 종료일)
-    expect(countRemainingSessions(new Date('2026-07-02'), new Date('2026-07-27'), '월2목2', [])).toBe(8);
+    expect(countRemainingSessions(new Date('2026-07-02T00:00:00'), new Date('2026-07-27T00:00:00'), '월2목2', [])).toBe(8);
   });
   it('공휴일은 제외 (firebase 공휴일 6/18)', () => {
-    expect(countRemainingSessions(new Date('2026-06-17'), new Date('2026-06-30'), '화5목5', [{ date: '2026-06-18' }])).toBe(3);
+    expect(countRemainingSessions(new Date('2026-06-17T00:00:00'), new Date('2026-06-30T00:00:00'), '화5목5', [{ date: '2026-06-18' }])).toBe(3);
   });
 });
 
