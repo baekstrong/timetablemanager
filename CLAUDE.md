@@ -98,6 +98,7 @@ Channel Talk/Bezier 기반. **완전 플랫**(그라데이션·장식 그림자 
     npx esbuild netlify/functions/push.js --bundle --platform=node --target=node20 \
       --format=cjs --outfile="$HOME/Desktop/앱 제작/netlify-deploy/netlify/functions/push.cjs"
     ```
+  - **맥 없이 GitHub에서 배포 (2026-12-26)**: Actions `Netlify 함수 배포`(`.github/workflows/netlify-function.yml` → `scripts/deploy-netlify-fn.mjs`)를 사람이 직접 실행한다. 지금은 `push`만 되고, 다른 함수·정적 파일·예약은 운영 중인 식별값을 그대로 넘긴다. 다른 것까지 올리라고 하거나 배포 뒤 다른 함수가 달라지면 취소·이전 배포로 되돌린다. 먼저 `확인만`으로 돌려 볼 것. 비밀값 `NETLIFY_AUTH_TOKEN` 필요. **실제 Netlify에서는 아직 실행해 보지 않았다.** 로그가 공개되므로 키·응답 원문을 출력하지 말고, 매일 자동 작업은 이 워크플로를 실행하지 않는다. 스테이징 폴더는 갱신되지 않으므로 그 폴더를 통째로 드롭하면 옛 함수로 돌아간다.
   - `sms.js`/`sheets.js`/`calendar.js`는 소스 그대로 복사한다. 단 **스테이징 `package.json`이 리포와 따로 논다** — 2026-08-27 기준 거기엔 `googleapis`만 있어서, `@googleapis/sheets`를 쓰는 리포 최신 `sheets.js`를 그대로 드롭하면 시트 연동이 죽는다. 함수를 옮길 땐 `package.json` 의존성부터 맞출 것.
   - ⚠️ **함수 파일 확장자는 반드시 `.cjs`** — 스테이징 `package.json`이 `"type": "module"`이라 `.js`는 ESM으로 해석돼 `module is not defined in ES module scope`로 502가 난다. 2026-08-27에 이걸로 `sheets`가 죽어 앱 전체가 멈췄다(7월엔 넷리파이 번들러가 봐줬으나 지금 빌드 이미지는 안 봐준다).
   - ⚠️ **AWS Lambda 환경변수 4KB 한도** — `GOOGLE_PRIVATE_KEY`(1.7KB)와 `FIREBASE_ADMIN_PRIVATE_KEY`(1.7KB)를 **둘 다 환경변수에 넣으면 배포가 실패한다**(`Your environment variables exceed the 4KB limit`). 안 쓰는 `VITE_*` 12개(698B)를 다 지워도 초과다. 그래서 **firebase-admin 자격증명은 esbuild `--define`으로 번들에 인라인**한다. 2026-08-27 기준 여유 870B.
