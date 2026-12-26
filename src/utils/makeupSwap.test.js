@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { isSwapOpen, isSwapRequest, swapBoardEntries, findMutualSwap, mySessionForSwap, buildSwapMakeups } from './makeupSwap';
 
 // 이번 주 11/16(월)~11/20(금), 지금은 월요일 08:00 (가상 인물)
-const NOW = new Date('2099-11-16T08:00:00');
+const NOW = new Date('2099-11-16T08:00:00+09:00');
 const WEEK = { weekStart: '2099-11-16', weekEnd: '2099-11-20', now: NOW };
 const cls = (date, day, period) => ({ date, day, period, periodName: `${period}교시` });
 const wait = (id, name, original, target, extra = {}) => ({

@@ -57,7 +57,7 @@ describe('실제 수강생 주간 일정', () => {
     });
     it('신청 마감과 원수업 대기를 선택 전에 설명한다', () => {
         const session = { ...origin, type: 'regular' };
-        expect(sourceUnavailableReason(session, { now: new Date('2026-09-25T17:50:00') })).toContain('2시간');
+        expect(sourceUnavailableReason(session, { now: new Date('2026-09-25T17:50:00+09:00') })).toContain('2시간');
         expect(sourceUnavailableReason(session, { now: new Date('2026-09-24T13:00:00'), waits: [{ status: 'waiting', originalClass: origin }] })).toContain('대기');
     });
     it('출석 대상·보강·이동·결석·홀딩을 각각 구분한다', () => {

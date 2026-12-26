@@ -1,3 +1,4 @@
+import process from 'node:process';
 import { beforeEach, afterEach, vi, it, expect } from 'vitest';
 const { auth } = vi.hoisted(() => ({ auth: { currentUser: null } }));
 vi.mock('../config/firebase', () => ({ auth }));
@@ -19,4 +20,14 @@ it('로그인 세션이 없으면 캘린더 요청을 발송하지 않는다', a
     auth.currentUser = null;
     expect(await createCalendarEvent('2026-09-23', '10:00')).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+});
+it.each(['Asia/Seoul', 'UTC', 'America/Los_Angeles', 'Pacific/Auckland'])('기기 시간대가 %s여도 일정 제목은 입학반 날짜 그대로', async zone => {
+    const originalTZ = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+        await createCalendarEvent('2026-09-23', '10:00', '13:00');
+        expect(JSON.parse(fetch.mock.calls[0][1].body).title).toBe('[입학반] 9월 23일 (수)');
+    } finally {
+        if (originalTZ === undefined) delete process.env.TZ; else process.env.TZ = originalTZ;
+    }
 });

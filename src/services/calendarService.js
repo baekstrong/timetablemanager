@@ -28,7 +28,7 @@ const getCalendarBaseUrl = () => {
  * @returns {string} "[입학반] 3월 28일 (토)"
  */
 const formatCalendarTitle = (dateStr) => {
-  const date = new Date(dateStr + 'T00:00:00+09:00');
+  const date = new Date(dateStr + 'T00:00:00');
   const month = date.getMonth() + 1;
   const day = date.getDate();
   const dayNames = ['일', '월', '화', '수', '목', '금', '토'];

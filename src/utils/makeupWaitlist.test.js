@@ -16,7 +16,7 @@ import {
 
 // 5교시 = 19:50 시작 (mockData PERIODS 기준)
 const SLOT = { date: '2026-06-19', day: '금', period: 5 };
-const classStart = new Date('2026-06-19T19:50:00');
+const classStart = new Date('2026-06-19T19:50:00+09:00');
 
 function entry(over = {}) {
     return {
@@ -30,14 +30,14 @@ function entry(over = {}) {
 
 describe('getNotificationDeadline / isNotificationExpired', () => {
     it('마감 = notifiedAt + 1시간 (수업 시작이 더 늦을 때)', () => {
-        const notifiedAt = new Date('2026-06-19T10:00:00').getTime();
+        const notifiedAt = new Date('2026-06-19T10:00:00+09:00').getTime();
         const e = entry({ status: 'notified', notifiedAtMs: notifiedAt });
         expect(getNotificationDeadline(e).getTime()).toBe(notifiedAt + 60 * 60 * 1000);
-        expect(isNotificationExpired(e, new Date('2026-06-19T10:59:00'))).toBe(false);
-        expect(isNotificationExpired(e, new Date('2026-06-19T11:00:00'))).toBe(true);
+        expect(isNotificationExpired(e, new Date('2026-06-19T10:59:00+09:00'))).toBe(false);
+        expect(isNotificationExpired(e, new Date('2026-06-19T11:00:00+09:00'))).toBe(true);
     });
     it('수업 시작까지 1시간 미만이면 마감 = 수업 시작', () => {
-        const notifiedAt = new Date('2026-06-19T19:20:00').getTime();
+        const notifiedAt = new Date('2026-06-19T19:20:00+09:00').getTime();
         const e = entry({ status: 'notified', notifiedAtMs: notifiedAt });
         expect(getNotificationDeadline(e).getTime()).toBe(classStart.getTime());
     });
@@ -45,13 +45,13 @@ describe('getNotificationDeadline / isNotificationExpired', () => {
 
 describe('canStillNotify', () => {
     it('수업 시작 전이면 true, 이후 false', () => {
-        expect(canStillNotify(entry(), new Date('2026-06-19T19:49:00'))).toBe(true);
-        expect(canStillNotify(entry(), new Date('2026-06-19T19:50:00'))).toBe(false);
+        expect(canStillNotify(entry(), new Date('2026-06-19T19:49:00+09:00'))).toBe(true);
+        expect(canStillNotify(entry(), new Date('2026-06-19T19:50:00+09:00'))).toBe(false);
     });
 });
 
 describe('resolveAfterSeatFreed', () => {
-    const now = new Date('2026-06-19T10:00:00');
+    const now = new Date('2026-06-19T10:00:00+09:00');
     it('자리 1개 → 선착순(createdAt) waiting 1명만 알림', () => {
         const entries = [
             entry({ id: 'b', createdAtMs: 2000 }),
@@ -63,7 +63,7 @@ describe('resolveAfterSeatFreed', () => {
     });
     it('만료된 notified는 expire하고 그 자리만큼 추가 알림', () => {
         const entries = [
-            entry({ id: 'stale', status: 'notified', notifiedAtMs: new Date('2026-06-19T08:00:00').getTime() }),
+            entry({ id: 'stale', status: 'notified', notifiedAtMs: new Date('2026-06-19T08:00:00+09:00').getTime() }),
             entry({ id: 'next1', createdAtMs: 1000 }),
             entry({ id: 'next2', createdAtMs: 2000 }),
         ];
@@ -73,14 +73,14 @@ describe('resolveAfterSeatFreed', () => {
         expect(toNotify.map(e => e.id)).toEqual(['next1', 'next2']);
     });
     it('수업 시작이 지난 waiting은 알림 대상에서 제외', () => {
-        const after = new Date('2026-06-19T20:00:00');
+        const after = new Date('2026-06-19T20:00:00+09:00');
         const { toNotify } = resolveAfterSeatFreed([entry()], after, 1);
         expect(toNotify).toHaveLength(0);
     });
 });
 
 describe('resolveToTarget', () => {
-    const now = new Date('2026-06-19T10:00:00');
+    const now = new Date('2026-06-19T10:00:00+09:00');
     it('여석 수에 맞춰 부족한 만큼만 알림 (유효한 notified는 자리 보유로 계산)', () => {
         const entries = [
             entry({ id: 'held', status: 'notified', notifiedAtMs: now.getTime() - 10 * 60 * 1000 }),
@@ -176,8 +176,8 @@ describe("'다른 시간으로 보강 변경'", () => {
 });
 
 describe('countHeldSeats — 자리 안내 중인 자리는 찬 것으로 (2026-11-03)', () => {
-    const notifiedAt = new Date('2026-06-19T10:00:00').getTime();
-    const at = new Date('2026-06-19T10:30:00');
+    const notifiedAt = new Date('2026-06-19T10:00:00+09:00').getTime();
+    const at = new Date('2026-06-19T10:30:00+09:00');
 
     it('안내 1시간 안의 다른 수강생 대기는 자리를 잡은 것으로 센다', () => {
         expect(countHeldSeats([entry({ status: 'notified', notifiedAtMs: notifiedAt })], SLOT, '정다른', at)).toBe(1);

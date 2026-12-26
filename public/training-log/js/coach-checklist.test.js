@@ -53,7 +53,7 @@ describe('코치 체크리스트 (운동 선택 시 카드)', () => {
 
 describe('내 운동 메모 체크리스트', () => {
     it('items마다 체크박스와 월/일, 예전 한 덩어리 메모는 한 항목(날짜 없음)', () => {
-        const html = generatePinnedMemosHTML([], [{ exercise: '스쿼트', items: [{ text: '무릎 바깥으로', at: '2026-10-21T03:00:00Z' }, { text: '호흡 먼저', at: '2026-10-23T03:00:00Z' }] }], '스쿼트');
+        const html = generatePinnedMemosHTML([], [{ exercise: '스쿼트', items: [{ text: '무릎 바깥으로', at: '2026-10-21T12:00:00' }, { text: '호흡 먼저', at: '2026-10-23T12:00:00' }] }], '스쿼트');
         expect(html.match(/<label data-memo-item/g)).toHaveLength(2);
         expect(html).toContain('10/21');
         expect(html).toContain('2개');
@@ -67,7 +67,7 @@ describe('기록 카드의 코치 체크리스트 (2026-11-05)', () => {
     it('그 종목의 미완료·오늘 완료 항목만 읽기 전용으로 보인다', async () => {
         const { coachChecklistListHTML } = await import('./modules/coach-checklist-card.js');
         const memos = [
-            { id: 'a', exercise: '벤치프레스', memo: '마지막 구간 <천천히>', createdAt: '2026-10-22T10:00:00Z' },
+            { id: 'a', exercise: '벤치프레스', memo: '마지막 구간 <천천히>', createdAt: '2026-10-22T10:00:00' },
             { id: 'b', exercise: '벤치프레스', memo: '어제 완료', done: true, doneAt: '2026-10-23T10:00:00Z' },
             { id: 'c', exercise: '벤치프레스', memo: '오늘 완료', done: true, doneAt: new Date().toISOString() },
             { id: 'd', exercise: '백 스쿼트', memo: '박스 스쿼트로' },

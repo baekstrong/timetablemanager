@@ -13,10 +13,11 @@ const cutBody = (v, n) => String(v || '')
 const PERIOD_LABELS = { 1: '1교시', 2: '2교시', 3: '3교시(자율)', 4: '4교시', 5: '5교시', 6: '6교시' };
 const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
 
+// 서버(Netlify)는 UTC라 한국 자정을 만들어 로컬 날짜로 읽으면 하루 전이 나온다. 날짜 문자열의 달력 날짜만 쓴다.
 function formatDateText(dateStr) {
-  const d = new Date(`${dateStr}T00:00:00+09:00`);
+  const d = new Date(`${dateStr}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return String(dateStr || '');
-  return `${d.getMonth() + 1}/${d.getDate()}(${DAY_NAMES[d.getDay()]})`;
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${DAY_NAMES[d.getUTCDay()]})`;
 }
 
 /**
