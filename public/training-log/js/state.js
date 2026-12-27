@@ -57,6 +57,10 @@ try {
     if (window.firebase) {
         window.firebase.initializeApp(firebaseConfig);
         db = window.firebase.firestore();
+        // Firebase 10.12.0 미만은 통신 조각 경계에서 한글 한 글자가 잘리면 글자를 깨뜨리고 조회가 수십 초 멈춘다
+        // (느린 통신에서 코치 훈련일지가 '불러오는 중…'에 머묾). 글자를 직접 잇는 fetch 수신을 끄고 브라우저(XHR)에 맡긴다.
+        // SDK를 올려도 고쳐지지만 오프라인 캐시 형식이 바뀌어, 옛 탭이 열려 있으면 새 탭이 뜨지 않는다.
+        db.settings({ useFetchStreams: false, merge: true });
         firebaseInitialized = true;
         // 오프라인 캐시. 다른 Firestore 호출보다 먼저 켜야 한다.
         // 켜지면 (1) 읽기가 로컬에서 처리되고 (2) 쓰기가 IndexedDB에 남아 탭을 닫아도 유실되지 않는다.

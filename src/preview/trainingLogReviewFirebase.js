@@ -142,6 +142,7 @@ export function createMemoryFirestore(initialDocuments = {}, onChange = () => {}
         collection: name => queryReference(name),
         doc: path => documentReference(path),
         // Resolve without opening IndexedDB. Writes still finish in this memory map.
+        settings: () => {},
         enablePersistence: async () => {},
         runTransaction: async callback => {
             // Match the compat get/set contract without sending anything outside
