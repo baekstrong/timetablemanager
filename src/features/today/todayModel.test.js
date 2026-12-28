@@ -39,10 +39,29 @@ describe('코치 첫 화면 종료 안내', () => {
     const last = { name: '마지막 신규', schedule: '월1금1', payment: '39', todayPeriod: 1 };
     const expired = { name: '종료 미결제', schedule: '화2목2', payment: '31', endDate: '9/30' };
     const unpaid = name => ({ 이름: name, 결제유무: 'X', _foundSheetName: '시트', _rowIndex: 2 });
-    it('마지막 수업·미재등록 두 목록만 만들고 진행 중 미결제는 목록에서 제외한다', () => {
-        const groups = buildCoachTaskGroups({ lastDayStudents: [last], delayedStudents: [expired], unpaidRows: [unpaid('진행 중 미결제')] });
-        expect(groups.map(group => group.title)).toEqual(['오늘 마지막 수업', '수강 종료·미재등록']);
-        expect(groups.flatMap(group => group.items).map(item => item.name)).toEqual([last.name, expired.name]);
+    it('진행 중 미결제는 별도 목록에 결제 확인과 함께 보인다', () => {
+        const row = { ...unpaid('진행 중 미결제'), '요일 및 시간': '화4목4', 결제금액: '31', 시작날짜: '261222', 종료날짜: '270119' };
+        const groups = buildCoachTaskGroups({ lastDayStudents: [last], delayedStudents: [expired], unpaidRows: [row] });
+        expect(groups.map(group => group.title)).toEqual(['오늘 마지막 수업', '수강 종료·미재등록', '미결제']);
+        expect(groups.map(group => group.items.map(item => item.name))).toEqual([[last.name], [expired.name], ['진행 중 미결제']]);
+        expect(groups[2].items[0]).toMatchObject({ type: 'payment', student: row, title: '진행 중 미결제(화4목4, 31)', description: '수강 기간: 12/22 ~ 1/19', actionLabel: '결제 확인' });
+    });
+    it('이미 다른 목록에서 결제 확인을 주는 등록은 미결제 목록에 두 번 띄우지 않는다', () => {
+        const groups = buildCoachTaskGroups({ lastDayStudents: [last], delayedStudents: [expired], unpaidRows: [unpaid(last.name), unpaid(expired.name)] });
+        expect(groups[2].items).toEqual([]);
+    });
+    it('미리 등록한 다음 수강의 미결제는 마지막 수업 줄이 아니라 미결제 목록에 뜬다', () => {
+        const next = { ...unpaid(last.name), 시작날짜: '270105', 종료날짜: '270130', _rowIndex: 9 };
+        // 직전 등록이 아직 대표 행인 경우
+        const before = buildCoachTaskGroups({ lastDayStudents: [last], upcomingUnpaidRows: [next] });
+        // 직전 등록이 끝나 다음 등록이 대표 행인 경우
+        const gap = buildCoachTaskGroups({ lastDayStudents: [{ ...last, fromPrev: true }], unpaidRows: [next] });
+        for (const groups of [before, gap]) {
+            expect(groups[0].items[0].unpaid).toBeUndefined();
+            expect(groups[2].items).toHaveLength(1);
+            expect(groups[2].items[0].student).toBe(next);
+        }
+        expect(before[2].items[0].description).toBe('수강 기간: 1/5 ~ 1/30');
     });
     it('신규/미결제 마지막 수업도 안내를 유지하고 결제 확인을 함께 제공한다', () => {
         const row = unpaid(last.name);
@@ -84,7 +103,7 @@ describe('코치 첫 화면 종료 안내', () => {
         expect(groups[1].items[0].paymentAction).toBeUndefined();
     });
     it('대상이 없으면 첫 화면 업무 영역을 숨긴다', () => {
-        const groups = buildCoachTaskGroups({ unpaidRows: [unpaid('진행 중')] });
+        const groups = buildCoachTaskGroups({});
         expect(renderToStaticMarkup(createElement(TaskSection, { coach: true, groups }))).toBe('');
     });
 });

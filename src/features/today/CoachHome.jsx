@@ -111,7 +111,8 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
     const groups = buildCoachTaskGroups({
         lastDayStudents: core.lastDayStudents,
         delayedStudents: core.delayedReregistrationStudents,
-        unpaidRows, reviewAsked, periodFor,
+        unpaidRows, upcomingUnpaidRows: students.flatMap(student => student._unpaidUpcoming || []),
+        reviewAsked, periodFor,
     }).concat(buildNewWaitlistGroup({
         waitlist: orderWaitlist(newStudentWaitlist), occupancy: core.newStudentSlotOccupancy || {},
         disabledClasses, maxCapacity: MAX_CAPACITY, ready: waitlistReady,

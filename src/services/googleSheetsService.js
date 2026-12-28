@@ -1404,11 +1404,16 @@ export const getAllStudentsFromAllSheets = async () => {
       }
     }
 
+    // 대표 행이 아닌 시작 전(미리) 등록의 미결제 — 코치 할 일의 '미결제' 목록용.
+    const unpaidUpcoming = registrations.filter((r, index) => index !== activeIdx && r._parsedStart > today
+      && String(getStudentField(r, '결제유무') || '').trim().toUpperCase() === 'X');
+
     // 캐싱된 파싱 결과 정리
     registrations.forEach(r => { delete r._parsedStart; delete r._parsedEnd; });
 
     const active = registrations[activeIdx];
     active._registeredMonths = registeredMonths;
+    if (unpaidUpcoming.length) active._unpaidUpcoming = unpaidUpcoming;
 
     // 이전 등록(직전)의 종료날짜 보존
     if (activeIdx > 0) {

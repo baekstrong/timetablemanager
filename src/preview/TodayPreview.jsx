@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import '../index.css';
 import { StudentToday, CoachToday, ActionButton } from '../features/today/TodayViews';
 import ReviewModal from '../features/today/ReviewModal';
-import { buildNewWaitlistGroup } from '../features/today/todayModel';
+import { buildCoachTaskGroups, buildNewWaitlistGroup } from '../features/today/todayModel';
 import BottomNav from '../components/BottomNav';
 import './preview.css';
 import StudentTimetablePreview from './StudentTimetablePreview';
@@ -29,7 +29,10 @@ const coachGroups = [
         { id: 'e2', title: '수강생23(월2수2, 31) · 2교시', period: 2, type: 'renewal', name: '수강생23', actionLabel: '재등록' },
     ] },
     { id: 'delayed', title: '수강 종료·미재등록', items: [{ id: 'l1', title: '정예시(화4목4, 31)', type: 'renewal', name: '정예시', actionLabel: '재등록', description: '종료: 9/18', reviewNote: '리뷰 부탁하기 · 3개월 이상 수강', reviewAction: { type: 'review', name: '정예시', actionLabel: '리뷰 요청함' } }] },
-    { id: 'pay', title: '미결제', items: [{ id: 'p1', title: '수강생39(월5수5, 31) · 5교시', period: 5, type: 'payment', name: '수강생39', actionLabel: '결제 확인' }] },
+    ...buildCoachTaskGroups({
+        unpaidRows: [{ 이름: '수강생39', '요일 및 시간': '월5수5', 결제금액: '31', 시작날짜: '260914', 종료날짜: '261012', _foundSheetName: '예시', _rowIndex: 1 }],
+        upcomingUnpaidRows: [{ 이름: '수강생23', '요일 및 시간': '월2수2', 결제금액: '31', 시작날짜: '260928', 종료날짜: '261026', _foundSheetName: '예시', _rowIndex: 2 }],
+    }).filter(group => group.id === 'unpaid'),
     { id: 'new', title: '신규 신청', items: [{ id: 'n1', title: '한지민', description: '화·목 4교시 신청', type: 'new', name: '한지민', actionLabel: '신청 확인' }] },
 ];
 const studentTasks = [{ id: 'student', items: [
