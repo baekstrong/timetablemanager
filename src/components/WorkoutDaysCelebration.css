@@ -1,0 +1,20 @@
+.workout-days-modal { position: relative; display: grid; justify-items: center; gap: var(--sp-sm); text-align: center; }
+.workout-days-icon { font-size: 44px; line-height: 1.2; }
+.workout-days-modal strong { color: var(--accent-hover); font-size: 32px; line-height: 1.3; }
+.workout-days-special .workout-days-icon { font-size: 64px; }
+.workout-days-special strong { font-size: 44px; }
+.workout-days-modal p { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.7; word-break: keep-all; }
+.workout-days-modal .today-button { width: 100%; margin-top: var(--sp-sm); }
+.workout-days-confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.workout-days-confetti i { position: absolute; top: -14px; width: 8px; height: 12px; border-radius: 2px; background: var(--accent); opacity: 0; animation: workout-days-fall 2.4s var(--ease) 2 both; }
+.workout-days-confetti i:nth-child(3n) { background: var(--caution); }
+.workout-days-confetti i:nth-child(3n + 1) { background: var(--success); }
+.workout-days-confetti i:nth-child(1) { left: 4%; } .workout-days-confetti i:nth-child(2) { left: 11%; animation-delay: .5s; }
+.workout-days-confetti i:nth-child(3) { left: 18%; animation-delay: .2s; } .workout-days-confetti i:nth-child(4) { left: 25%; animation-delay: .8s; }
+.workout-days-confetti i:nth-child(5) { left: 32%; animation-delay: .1s; } .workout-days-confetti i:nth-child(6) { left: 39%; animation-delay: .6s; }
+.workout-days-confetti i:nth-child(7) { left: 46%; animation-delay: .3s; } .workout-days-confetti i:nth-child(8) { left: 53%; animation-delay: .9s; }
+.workout-days-confetti i:nth-child(9) { left: 60%; } .workout-days-confetti i:nth-child(10) { left: 67%; animation-delay: .4s; }
+.workout-days-confetti i:nth-child(11) { left: 74%; animation-delay: .7s; } .workout-days-confetti i:nth-child(12) { left: 81%; animation-delay: .2s; }
+.workout-days-confetti i:nth-child(13) { left: 88%; animation-delay: .6s; } .workout-days-confetti i:nth-child(14) { left: 94%; animation-delay: .1s; }
+@keyframes workout-days-fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(260px) rotate(320deg); } }
+@media (prefers-reduced-motion: reduce) { .workout-days-confetti { display: none; } }

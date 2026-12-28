@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
+import { planWorkoutDaysCelebration, workoutDaysMessage } from '../../../shared/workoutDays.js';
 import { GRADES, gradeRank, xpToGrade } from './grades.js';
 
 // 실제 records 모듈을 실행하고 DOM/Firestore 경계만 모의한다. 운영 쓰기 없음.
@@ -15,7 +16,7 @@ function harness() {
     const nodes = new Map();
     const writes = [];
     const transactionWrites = [];
-    const controls = { xpGate: null, ackGate: null, ackError: null, readGate: null, transactionReadGate: null, impersonatedName: null };
+    const controls = { xpGate: null, ackGate: null, ackError: null, readGate: null, transactionReadGate: null, impersonatedName: null, days: [] };
     const document = {
         activeElement: null,
         body: { style: { overflow: '' }, appendChild(node) { nodes.set(node.id, node); } },
@@ -59,9 +60,10 @@ function harness() {
         }),
     };
     const context = vm.createContext({ state, db, document, firebaseInitialized: true, GRADES, gradeRank, xpToGrade,
+        planWorkoutDaysCelebration, workoutDaysMessage, readWorkoutDays: async () => controls.days,
         sessionStorage: { getItem: () => controls.impersonatedName ? JSON.stringify({ impersonatedName: controls.impersonatedName }) : null },
-        window: { firebase: { firestore: { FieldValue: { serverTimestamp: () => 'server-time' } } } },
-        console: { error: vi.fn() },
+        window: { firebase: { app: () => ({ options: { projectId: 'demo' } }), firestore: { FieldValue: { serverTimestamp: () => 'server-time' } } } },
+        console: { error: vi.fn(), warn: vi.fn() },
     });
     const source = readFileSync(new URL('./records.js', import.meta.url), 'utf8')
         .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
@@ -70,7 +72,8 @@ function harness() {
     const overlay = () => nodes.get('levelUpOverlay');
     const confirm = () => overlay().querySelector('.grade-alert-confirm').onclick();
     const prOverlay = () => nodes.get('prCelebrationOverlay');
-    return { state, users, writes, transactionWrites, controls, db, run, overlay, prOverlay, confirm };
+    const daysOverlay = () => nodes.get('workoutDaysOverlay');
+    return { state, users, writes, transactionWrites, controls, db, run, overlay, prOverlay, daysOverlay, confirm };
 }
 
 describe('훈련일지 학년 알림 확인', () => {
@@ -240,5 +243,47 @@ describe('훈련일지 학년 알림 확인', () => {
         expect(h.overlay()).toBeUndefined();
         expect(h.prOverlay()).toBeUndefined();
         expect(h.db.runTransaction).not.toHaveBeenCalled();
+    });
+});
+
+describe('훈련일지 누적 운동일 축하', () => {
+    const days = count => Array.from({ length: count }, (_, index) => new Date(Date.UTC(2026, 0, 1 + index)).toISOString().slice(0, 10));
+    const settle = () => new Promise(resolve => setTimeout(resolve));
+
+    it('신기록 축하를 닫은 다음 보여주고, 닫으면 확인한 횟수를 저장한다', async () => {
+        const h = harness();
+        h.users.set('학생A', { workoutDaysSeen: 80 });
+        h.controls.days = days(90);
+        h.run("showPRCelebration({ exercise: '벤치프레스', weightPR: true, weight: 20 }, '학생A')");
+        await h.run("checkWorkoutDays('학생A', '2026-03-31')");
+        expect(h.daysOverlay()).toBeUndefined();
+        h.prOverlay().querySelector('button').onclick();
+        expect(h.daysOverlay().innerHTML).toContain('누적 운동 90일!');
+        expect(h.users.get('학생A').workoutDaysSeen).toBe(80);
+        h.daysOverlay().querySelector('.grade-alert-confirm').onclick();
+        await settle();
+        expect(h.daysOverlay()).toBeUndefined();
+        expect(h.users.get('학생A').workoutDaysSeen).toBe(90);
+    });
+
+    it('처음 확인하는 사람도 방금 저장한 날로 채웠으면 축하하고, 이미 지난 횟수는 기준만 남긴다', async () => {
+        const reached = harness();
+        reached.controls.days = days(90);
+        await reached.run("checkWorkoutDays('학생A', '2026-03-31')");
+        expect(reached.daysOverlay()).toBeDefined();
+        const passed = harness();
+        passed.controls.days = days(87);
+        await passed.run("checkWorkoutDays('학생A', '2026-03-28')");
+        expect(passed.daysOverlay()).toBeUndefined();
+        expect(passed.users.get('학생A').workoutDaysSeen).toBe(80);
+    });
+
+    it('코치가 수강생 화면을 보는 중에는 띄우지도 저장하지도 않는다', async () => {
+        const h = harness();
+        h.controls.impersonatedName = '학생A';
+        h.controls.days = days(90);
+        await h.run("checkWorkoutDays('학생A', '2026-03-31')");
+        expect(h.daysOverlay()).toBeUndefined();
+        expect(h.transactionWrites).toHaveLength(0);
     });
 });

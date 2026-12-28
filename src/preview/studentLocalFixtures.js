@@ -79,7 +79,7 @@ export function createStudentReviewServices(onChange) {
         cancelHoldingInSheets: async () => { student = clone(reviewStudent); onChange(); },
         onSeatsFreedForDates: async () => {},
         getContractHistory: async () => [],
-        getAttendanceTotal: async () => ({ count: 87, since: '2026-01-06' }),
+        getWorkoutDaysTotal: async () => ({ count: 87, since: '2026-01-06' }),
         createMakeupWaitlist: async (name, _phone, slot, originalClass) => {
             const id = `review-wait-${++sequence}`;
             waitlists.push({ id, studentName: name, ...clone(slot), originalClass: clone(originalClass), status: 'waiting', createdAt: { seconds: Date.now() / 1000 } });

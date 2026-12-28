@@ -234,6 +234,26 @@ body.modal-open {
 .grade-alert-later { margin-top:4px; color:#66666b; background:transparent; }
 .grade-alert-content button:focus-visible { outline:2px solid #327AB8; outline-offset:2px; }
 
+/* 누적 운동일 축하 — 메인 앱 WorkoutDaysCelebration.css와 같은 모양 */
+.workout-days-content { position:relative; word-break:keep-all; }
+.workout-days-content .grade-alert-confirm { margin-top:20px; }
+.workout-days-content h2 { color:#327AB8; font-size:24px; }
+.workout-days-special .grade-alert-icon { font-size:64px; }
+.workout-days-special h2 { font-size:30px; }
+.workout-days-confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.workout-days-confetti i { position: absolute; top: -14px; width: 8px; height: 12px; border-radius: 2px; background: #329BE7; opacity: 0; animation: workout-days-fall 2.4s cubic-bezier(0.3,0,0,1) 2 both; }
+.workout-days-confetti i:nth-child(3n) { background: #EDBC40; }
+.workout-days-confetti i:nth-child(3n + 1) { background: #31A552; }
+.workout-days-confetti i:nth-child(1) { left: 4%; } .workout-days-confetti i:nth-child(2) { left: 11%; animation-delay: .5s; }
+.workout-days-confetti i:nth-child(3) { left: 18%; animation-delay: .2s; } .workout-days-confetti i:nth-child(4) { left: 25%; animation-delay: .8s; }
+.workout-days-confetti i:nth-child(5) { left: 32%; animation-delay: .1s; } .workout-days-confetti i:nth-child(6) { left: 39%; animation-delay: .6s; }
+.workout-days-confetti i:nth-child(7) { left: 46%; animation-delay: .3s; } .workout-days-confetti i:nth-child(8) { left: 53%; animation-delay: .9s; }
+.workout-days-confetti i:nth-child(9) { left: 60%; } .workout-days-confetti i:nth-child(10) { left: 67%; animation-delay: .4s; }
+.workout-days-confetti i:nth-child(11) { left: 74%; animation-delay: .7s; } .workout-days-confetti i:nth-child(12) { left: 81%; animation-delay: .2s; }
+.workout-days-confetti i:nth-child(13) { left: 88%; animation-delay: .6s; } .workout-days-confetti i:nth-child(14) { left: 94%; animation-delay: .1s; }
+@keyframes workout-days-fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(260px) rotate(320deg); } }
+@media (prefers-reduced-motion: reduce) { .workout-days-confetti { display: none; } }
+
 /* Student Quick Navigation Bar (Sticky) */
 .student-quick-nav {
     position: sticky;

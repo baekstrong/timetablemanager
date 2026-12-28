@@ -3,8 +3,8 @@ import { useGoogleSheets } from '../contexts/GoogleSheetsContext';
 // isExpiringSoon, isExpired 사용하지 않음 - 추후 필요시 복원
 import { getActiveMakeupRequests, getHoldingHistory, getHolidays } from '../services/firebaseService';
 import { getMembershipRegistrations, getMembershipHoldings, registrationContainsDate } from '../utils/membershipRegistrations';
-import { getAttendanceTotal } from '../services/attendanceTotalService';
-import AttendanceTotal from './AttendanceTotal';
+import { getWorkoutDaysTotal } from '../services/workoutDaysService';
+import WorkoutDaysTotal from './WorkoutDaysTotal';
 import ContractHistory from './ContractHistory';
 import PasswordChangeCard from './PasswordChangeCard';
 import './StudentInfo.css';
@@ -14,7 +14,7 @@ import './StudentInfo.css';
 // ⚠️ 예전엔 여기에 그럴싸한 목 데이터(2025-12-20~2026-01-19, 주2회, 남은 8회)가 있었다.
 // 오버레이가 Firebase만 기다리고 시트는 안 기다려서, 수강생 화면에 남의 날짜가 1~2초
 // 진짜처럼 떴다가 바뀌었다. 시트에 행이 없는 계정은 그 가짜가 영구히 보였다.
-const infoServices = { getActiveMakeupRequests, getHoldingHistory, getHolidays, getAttendanceTotal };
+const infoServices = { getActiveMakeupRequests, getHoldingHistory, getHolidays, getWorkoutDaysTotal };
 
 const EMPTY_MEMBERSHIP = {
     studentName: '', startDate: '', endDate: '', weeklyFrequency: 0,
@@ -141,7 +141,7 @@ const StudentInfo = ({ user, studentData, isLoading = false, isImpersonating = f
         : '0.0';
 
     const attendanceTotal = user?.username
-        ? <AttendanceTotal userName={user.username} load={services.getAttendanceTotal} />
+        ? <WorkoutDaysTotal userName={user.username} load={services.getWorkoutDaysTotal} />
         : null;
 
     return (
