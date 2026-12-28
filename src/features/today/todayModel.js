@@ -41,10 +41,30 @@ export function sortedWeekLessons(lessons, startISO, endISO) {
         .toSorted((a, b) => a.date.localeCompare(b.date) || a.startMinute - b.startMinute);
 }
 
-// 코치 첫 화면에는 수강 종료와 관련된 두 목록만 표시한다.
+const sheetDay = value => {
+    const digits = String(value || '').replace(/\D/g, '');
+    return digits.length === 6 ? `${Number(digits.slice(2, 4))}/${Number(digits.slice(4))}` : '';
+};
+
+// 미결제(K=X) 등록 한 줄. 결제 확인은 이 등록 행에만 저장된다.
+function unpaidItem(row) {
+    const start = sheetDay(row['시작날짜']);
+    const end = sheetDay(row['종료날짜']);
+    const detail = [row['요일 및 시간'], row['결제금액'] || row['결제\n금액']].filter(Boolean).join(', ');
+    const description = row._pausedTotal ? '일시정지 중'
+        : start && end ? `수강 기간: ${start} ~ ${end}` : '';
+    return {
+        id: `unpaid-${row._foundSheetName}-${row._rowIndex}`, type: 'payment', name: row['이름'], student: row,
+        title: `${row['이름']}${detail ? `(${detail})` : ''}`, actionLabel: '결제 확인',
+        ...(description ? { description } : {}),
+    };
+}
+
+// 코치 첫 화면에는 수강 종료와 관련된 두 목록과 미결제 목록을 표시한다.
+// 미결제는 신규·재등록·미리 등록 모두 대상이며, 위 두 목록에서 이미 결제 확인을 주는 등록은 빼서 두 번 뜨지 않게 한다.
 // 3개월 이상 다닌 사람은 마지막 수업·미재등록 줄 모두에 리뷰 부탁을 함께 띄운다. reviewAsked가 null이면(기록 로드 전/실패) 띄우지 않는다.
 // 신규/미결제 여부가 마지막 수업·미재등록 안내를 가리지 않게 한다.
-export function buildCoachTaskGroups({ lastDayStudents = [], delayedStudents = [], unpaidRows = [], reviewAsked = null, periodFor = () => undefined }) {
+export function buildCoachTaskGroups({ lastDayStudents = [], delayedStudents = [], unpaidRows = [], upcomingUnpaidRows = [], reviewAsked = null, periodFor = () => undefined }) {
     const unpaidByName = new Map(unpaidRows.map(student => [student['이름'], student]));
     const describe = (student, period) => `${student.name}(${student.schedule}${student.payment ? `, ${student.payment}` : ''})${period && period !== 999 ? ` · ${period}교시` : ''}`;
     const itemFor = (student, delayed) => {
@@ -62,9 +82,16 @@ export function buildCoachTaskGroups({ lastDayStudents = [], delayedStudents = [
         };
     };
     const unique = rows => [...new Map(rows.map(student => [student.name, student])).values()];
+    const lastItems = unique(lastDayStudents).map(student => itemFor(student, false));
+    const delayedItems = unique(delayedStudents).map(student => itemFor(student, true));
+    const shown = new Set([...lastItems, ...delayedItems].filter(item => item.unpaid).map(item => item.name));
+    const byStart = (a, b) => String(a['시작날짜'] || '').localeCompare(String(b['시작날짜'] || ''));
     return [
-        { id: 'renewal', title: '오늘 마지막 수업', items: unique(lastDayStudents).map(student => itemFor(student, false)) },
-        { id: 'delayed', title: '수강 종료·미재등록', items: unique(delayedStudents).map(student => itemFor(student, true)) },
+        { id: 'renewal', title: '오늘 마지막 수업', items: lastItems },
+        { id: 'delayed', title: '수강 종료·미재등록', items: delayedItems },
+        { id: 'unpaid', title: '미결제', items: [
+            ...[...unpaidByName.values()].filter(row => !shown.has(row['이름'])), ...upcomingUnpaidRows,
+        ].sort(byStart).map(unpaidItem) },
     ];
 }
 
