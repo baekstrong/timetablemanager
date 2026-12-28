@@ -11,6 +11,12 @@ export const formatEntranceDate = (dateStr) => {
     return `${year}년 ${month}월 ${day}일(${dayOfWeek})`;
 };
 
+// YYYY-MM-DD → "2월 21일" (기기 시간대와 무관하게 그 날짜 그대로)
+export const formatMonthDay = (dateStr) => {
+    const [, month, day] = String(dateStr || '').split('-').map(Number);
+    return month && day ? `${month}월 ${day}일` : '';
+};
+
 // YYYY-MM-DD → YYMMDD
 export const convertToYYMMDD = (dateStr) => {
     if (!dateStr) return '';

@@ -766,6 +766,8 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 | 특이사항 결석 기록 | `YY.M.D` | `26.2.10` |
 | Solapi 예약 발송 | `YYYY-MM-DDTHH:mm:ss+09:00` (ISO 8601, 오프셋 필수) | `2026-02-13T09:00:00+09:00` |
 
+- **날짜만 있는 값을 `new Date('YYYY-MM-DD')`로 읽거나, 오늘 날짜를 `toISOString()`으로 만들지 말 것 (2026-12-28)**: 둘 다 UTC라 하루 전이 된다(한국 자정~오전 9시에 저장한 1RM이 전날로 남았고, 미국 시간대에서는 홀딩·휴일 관리의 고른 날짜가 하루 전으로 보였다). 표시는 `dateUtils.formatMonthDay`·훈련일지 `formatDate`, 오늘 날짜는 훈련일지 `localDate()`를 쓴다. 회귀: `src/utils/calendarDateDisplay.test.js`. 훈련일지 캐시 `20261228-local-date`(onerm/main).
+
 ## SMS 시스템 (Solapi)
 
 | 발송 시점 | 수신자 | 내용 |

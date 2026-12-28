@@ -1,6 +1,7 @@
 // 1RM(1회 최대 중량) 계산기 — Epley 공식 + 종목별 내 1RM 저장.
 // 순수 함수(estimate1RM/trainingTable/sortMyOneRMs)는 Firebase/DOM 무관 → 브라우저·Vitest 양쪽 import 가능.
 import { state, db } from '../state.js';
+import { localDate } from './student-workspace-logic.js?v=20260925-student-ux';
 import { normalizeSet, renderSets } from './sets.js?v=20260925-student-ux';
 
 const PERCENTS = [95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40];
@@ -42,7 +43,6 @@ export function sortMyOneRMs(map) {
 // ============================================
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const today = () => new Date().toISOString().split('T')[0];
 const formatMD = (d) => { const [, m, day] = String(d || '').split('-'); return (m && day) ? `${+m}/${+day}` : ''; };
 
 let _myOneRMs = []; // 화면에 렌더된 순서(삭제 시 인덱스로 참조)
@@ -122,7 +122,7 @@ export async function saveOneRM() {
         const ref = db.collection('oneRMRecords').doc(user);
         const snap = await ref.get();
         const map = (snap.exists && snap.data().map) ? { ...snap.data().map } : {};
-        map[exercise] = { oneRM, weight: parseFloat(weight), reps: parseFloat(reps), date: today() };
+        map[exercise] = { oneRM, weight: parseFloat(weight), reps: parseFloat(reps), date: localDate() };
         // merge:false(전체 덮어쓰기) — merge:true는 map 필드를 딥 병합해서 키 삭제가 안 됨.
         // 항상 map 전체를 read-modify-write 하므로 전체 set이 맞다.
         // ponytail: 단일 사용자 순차 클릭 전제, 동시성 락 불필요.

@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { createHoliday, getHolidays, deleteHoliday } from '../services/firebaseService';
 import { applyHolidayDeltaToEndDates } from '../services/googleSheetsService';
 import { KOREAN_HOLIDAYS } from '../data/mockData';
+import { formatMonthDay } from '../utils/dateUtils';
 import './HoldingManager.css';
 import './HolidayManager.css';
 
@@ -13,7 +14,7 @@ const formatLocalDate = (date) => {
     return `${year}-${month}-${day}`;
 };
 
-const HolidayManager = ({ user, onBack }) => {
+const HolidayManager = ({ onBack }) => {
     const [selectedDates, setSelectedDates] = useState([]);
     const [holidays, setHolidays] = useState([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -356,7 +357,7 @@ const HolidayManager = ({ user, onBack }) => {
                         <div className="selected-dates-list">
                             {selectedDates.map(dateStr => (
                                 <span key={dateStr} className="selected-date-chip">
-                                    {new Date(dateStr).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })}
+                                    {formatMonthDay(dateStr)}
                                 </span>
                             ))}
                         </div>

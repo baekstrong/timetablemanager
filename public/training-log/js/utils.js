@@ -6,7 +6,8 @@ import { studentColors, studentBadgeColors, studentTextColors } from './config.j
 
 export function formatDate(dateStr) {
     if (!dateStr) return '';
-    const date = new Date(dateStr);
+    // 'YYYY-MM-DD'만 주면 UTC 자정으로 읽혀 미국 등에서는 전날이 된다 → 기기 시각 자정으로 읽는다
+    const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? `${dateStr}T00:00:00` : dateStr);
     const month = date.getMonth() + 1;
     const day = date.getDate();
     const weekdays = ['일', '월', '화', '수', '목', '금', '토'];

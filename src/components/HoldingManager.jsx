@@ -19,6 +19,7 @@ import { cancelWaitlistsForHeldDates, onSeatsFreedForDates } from '../services/m
 import { validateHoldingDates } from '../utils/holdingDates';
 import { isWithinRegisteredPeriod } from '../utils/membershipDates';
 import { parseHoldingDate, getHoldingClass, getHoldingExtensionClasses, visibleHoldingExtensions, pruneHoldingExtensions, getHoldingRequestDateError, isBeforeHoldingDeadline } from '../utils/holdingEligibility';
+import { formatMonthDay } from '../utils/dateUtils';
 import './HoldingManager.css';
 
 const holdingServices = { createHoldingRequest, markHoldingSheetsApplied, createAbsenceRequest, getHoldingsByStudent, getAbsencesByStudent, cancelHolding, cancelAbsence, getHolidays, getActiveMakeupRequests, cancelHoldingInSheets, onSeatsFreedForDates, cancelWaitlistsForHeldDates };
@@ -958,7 +959,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                         <div className="selected-dates-list">
                             {selectedDates.map(dateStr => (
                                 <span key={dateStr} className="selected-date-chip">
-                                    {new Date(dateStr).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })}
+                                    {formatMonthDay(dateStr)}
                                 </span>
                             ))}
                         </div>
