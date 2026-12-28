@@ -7,6 +7,7 @@ import WorkoutTimerResume from '../components/WorkoutTimerResume';
 import NoticeTicker from '../components/board/NoticeTicker';
 import StudentGrowthHeader from '../components/StudentGrowthHeader';
 import PushNudge from '../components/PushNudge';
+import { WorkoutDaysModal } from '../components/WorkoutDaysCelebration';
 import StudentGrowthModal from '../components/StudentGrowthModal';
 import MonthlyPRBanner from '../components/MonthlyPRBanner';
 import NoticeReviewDetail from './NoticeReviewDetail';
@@ -34,6 +35,7 @@ export default function StudentLocalReview() {
     const [mountKey, setMountKey] = useState(0);
     const [notice, setNotice] = useState('');
     const [growthExample, setGrowthExample] = useState(false);
+    const [workoutDaysExample, setWorkoutDaysExample] = useState(0);
     const fixtures = useMemo(() => createStudentReviewServices(() => setRevision(value => value + 1)), []);
     const student = fixtures.student;
     const sheets = useMemo(() => ({
@@ -82,7 +84,7 @@ export default function StudentLocalReview() {
             }}>출석·보강·결석 예시 보기</button><button onClick={() => {
                 fixtures.showSwapExamples(); setMountKey(value => value + 1);
                 setNotice('다른 수강생의 맞교환 요청 예시입니다. 내 수업 아래 이번 주 맞교환에서 확인하세요.');
-            }}>맞교환 요청 예시 보기</button><button onClick={() => setGrowthExample(true)}>티어·학년 변경 팝업 예시</button><p>보강·홀딩·결석은 메모리에서만 바뀌며 새로고침하면 초기화됩니다.</p></details>
+            }}>맞교환 요청 예시 보기</button><button onClick={() => setGrowthExample(true)}>티어·학년 변경 팝업 예시</button><button onClick={() => setWorkoutDaysExample(90)}>누적 운동 90일 축하 예시</button><button onClick={() => setWorkoutDaysExample(100)}>누적 운동 100일 축하 예시</button><p>보강·홀딩·결석은 메모리에서만 바뀌며 새로고침하면 초기화됩니다.</p></details>
         </div>}
         {page === 'holding' && <HoldingManager user={reviewUser} studentData={student} initialDate={holdingDate}
             services={fixtures.services} isLoading={false} onBack={() => navigate('schedule')} />}
@@ -91,6 +93,7 @@ export default function StudentLocalReview() {
             isLoading={false} isImpersonating onNavigate={navigate} onLogout={() => setNotice('로컬 예시 화면입니다. 실제 계정은 로그인·로그아웃하지 않습니다.')} />}
         {page === 'dashboard' && <div className="slr-unchanged"><h1>게시판</h1><p>게시판은 기존 화면과 기능을 유지합니다.</p><p>이 로컬 검토에서는 내 수업·훈련일지의 변경 동작을 확인할 수 있습니다.</p><button onClick={() => navigate('schedule')}>내 수업 확인하기</button></div>}
         <BottomNav preview currentPage={page} user={reviewUser} onNavigate={navigate} />
+        {workoutDaysExample > 0 && <WorkoutDaysModal count={workoutDaysExample} onClose={() => setWorkoutDaysExample(0)} />}
         {growthExample && <StudentGrowthModal tierChange={{ tier: 'steady', prevTier: 'rookie', month: '2026-09', direction: 1 }}
             gradeChange={{ from: 'e5', to: 'e6' }} onConfirm={() => setGrowthExample(false)} onLater={() => setGrowthExample(false)} />}
     </GoogleSheetsValueProvider>;

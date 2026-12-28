@@ -23,6 +23,7 @@ import WorkoutTimerResume from './components/WorkoutTimerResume';
 import ImpersonationBanner from './components/ImpersonationBanner';
 import UpdateBanner from './components/UpdateBanner';
 import StudentGrowthModal from './components/StudentGrowthModal';
+import WorkoutDaysCelebration from './components/WorkoutDaysCelebration';
 import RenewalContractPopup from './components/RenewalContractPopup';
 import { contractNoticeSession } from './utils/courseNoticeSession';
 import CoachRenewalReminder from './features/today/CoachRenewalReminder';
@@ -519,6 +520,10 @@ function AppContent() {
       {!showContractPopup && user?.role === 'student' && ['schedule', 'today'].includes(currentPage) && studentGrowth.showNotice && (
         <StudentGrowthModal tierChange={studentGrowth.tierChange} gradeChange={studentGrowth.gradeChange}
           busy={studentGrowth.busy} error={studentGrowth.confirmError} onConfirm={studentGrowth.confirm} onLater={studentGrowth.later} />
+      )}
+      {user?.role === 'student' && !growthReadOnly && currentPage === 'schedule' && (
+        <WorkoutDaysCelebration key={user.username} userName={user.username}
+          hold={Boolean(showContractPopup || studentGrowth.loading || studentGrowth.showNotice)} />
       )}
       {currentPage !== 'login' && user && (
         <BottomNav

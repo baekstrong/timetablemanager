@@ -259,7 +259,7 @@
     margin-top: 4px;
 }
 
-/* 누적 출석 */
+/* 누적 운동일 */
 .attendance-total { padding: 16px 20px; background: var(--accent-10); border-radius: var(--r-md); }
 .attendance-total-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
 .attendance-total-label { font-size: 15px; font-weight: 700; color: var(--text); }

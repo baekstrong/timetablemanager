@@ -1,5 +1,6 @@
 import { localDate, escapeHTML } from './student-workspace-logic.js?v=20260925-student-ux';
 import { coachChecklistListHTML } from './coach-checklist-card.js?v=20261105-record-coach-checklist';
+import { planWorkoutDaysCelebration, readWorkoutDays, workoutDaysMessage } from '../../../shared/workoutDays.js?v=20261228-workout-days';
 import { state, db, firebaseInitialized, persistenceEnabled } from '../state.js';
 import { normalizeSet, renderSets, numericOnly, isFreeformIntensity, sanitizeSet, syncInputValue, moveButtons, swapSets } from './sets.js?v=20260925-student-ux';
 import { renderEditModalContent, generatePinnedMemosHTML, memoItems, memoText, memoListHTML } from '../ui.js?v=20261222-escape';
@@ -154,6 +155,9 @@ export async function addRecord() {
             await writePromise;
         }
 
+        // 그 날의 첫 기록이면 누적 운동일이 하루 늘 수 있다. 서버에 저장된 뒤 확인하며 화면은 기다리지 않는다.
+        if (count === 0) writePromise.then(() => checkWorkoutDays(recordUser, writingDate)).catch(() => {});
+
         window.invalidateStudentReferences?.(recordUser);
         window.completeStudentRecord?.(writingDate, exercise);
         clearExerciseSelection({ saved: true }); // 완료한 초안만 지우고 입력 잠금 해제
@@ -231,6 +235,7 @@ async function computePR(exercise, newSets, excludeId = null) {
 
 let levelUpDialog = null;
 let prCelebrationDialog = null;
+let workoutDaysDialog = null;
 let celebrationQueue = [];
 
 function isImpersonatedStudent(userName) {
@@ -241,14 +246,16 @@ function isImpersonatedStudent(userName) {
 function discardOtherStudentCelebrations(userName) {
     if (levelUpDialog && levelUpDialog.userName !== userName) levelUpDialog.close(false);
     if (prCelebrationDialog && prCelebrationDialog.userName !== userName) prCelebrationDialog.close(false);
+    if (workoutDaysDialog && workoutDaysDialog.userName !== userName) workoutDaysDialog.close(false);
     celebrationQueue = celebrationQueue.filter(item => item.userName === userName);
 }
 
 function showNextCelebration() {
-    while (!levelUpDialog && !prCelebrationDialog && celebrationQueue.length) {
+    while (!levelUpDialog && !prCelebrationDialog && !workoutDaysDialog && celebrationQueue.length) {
         const next = celebrationQueue.shift();
         if (next.userName !== state.currentUser || state.isCoach) continue;
         if (next.type === 'grade') showLevelUp(next.toKey, next.userName);
+        else if (next.type === 'days') showWorkoutDays(next.count, next.userName);
         else showPRCelebration(next.pr, next.userName);
     }
 }
@@ -256,7 +263,7 @@ function showNextCelebration() {
 function showPRCelebration(pr, userName = state.currentUser) {
     if (!userName || state.currentUser !== userName || state.isCoach) return;
     discardOtherStudentCelebrations(userName);
-    if (levelUpDialog || prCelebrationDialog) {
+    if (levelUpDialog || prCelebrationDialog || workoutDaysDialog) {
         celebrationQueue.push({ type: 'pr', pr, userName });
         return;
     }
@@ -301,6 +308,92 @@ function showPRCelebration(pr, userName = state.currentUser) {
     }
     button.onclick = () => close();
     prCelebrationDialog = dialog;
+    document.body.appendChild(overlay);
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKeyDown);
+    button.focus();
+}
+
+// ============================================
+// 누적 운동일 10일마다 축하 (판정·문구는 메인 앱과 공유: public/shared/workoutDays.js)
+// ============================================
+
+// 축하했거나 이미 지난 횟수. 다른 기기에서 더 큰 횟수를 먼저 확인했어도 낮추지 않는다.
+async function saveWorkoutDaysSeen(userName, count) {
+    const ref = db.collection('users').doc(userName);
+    await db.runTransaction(async transaction => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists || snapshot.data()?.workoutDaysSeen >= count) return;
+        transaction.set(ref, { workoutDaysSeen: count }, { merge: true });
+    });
+}
+
+async function checkWorkoutDays(userName, savedDate) {
+    const isActive = () => state.currentUser === userName && !state.isCoach && !isImpersonatedStudent(userName);
+    if (!isActive()) return;
+    try {
+        const [days, snapshot] = await Promise.all([
+            readWorkoutDays({
+                userName, savedDate,
+                projectId: window.firebase.app().options.projectId,
+                getToken: () => window.firebase.auth().currentUser.getIdToken(),
+            }),
+            db.collection('users').doc(userName).get(),
+        ]);
+        if (!isActive() || !snapshot.exists) return;
+        const { baseline, celebrate } = planWorkoutDaysCelebration({ days, seen: snapshot.data()?.workoutDaysSeen, freshDate: savedDate });
+        if (baseline !== null) await saveWorkoutDaysSeen(userName, baseline);
+        if (celebrate !== null) showWorkoutDays(celebrate, userName);
+    } catch (error) {
+        // 저장은 끝났으므로 알리지 않는다. 놓친 축하는 메인 앱 첫 화면이 띄운다.
+        console.warn('누적 운동일 확인 실패(무시):', error);
+    }
+}
+
+function showWorkoutDays(count, userName) {
+    if (state.currentUser !== userName || state.isCoach || isImpersonatedStudent(userName)) return;
+    discardOtherStudentCelebrations(userName);
+    if (levelUpDialog || prCelebrationDialog || workoutDaysDialog) {
+        celebrationQueue.push({ type: 'days', count, userName });
+        return;
+    }
+    const { special, title, text } = workoutDaysMessage(count);
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    const overlay = document.createElement('div');
+    overlay.id = 'workoutDaysOverlay';
+    overlay.className = 'modal active';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'workoutDaysTitle');
+    overlay.innerHTML = `
+        <div class="modal-content grade-alert-content workout-days-content${special ? ' workout-days-special' : ''}">
+            ${special ? `<div class="workout-days-confetti" aria-hidden="true">${'<i></i>'.repeat(14)}</div>` : ''}
+            <span class="grade-alert-icon" aria-hidden="true">${special ? '🏆' : '🎉'}</span>
+            <h2 id="workoutDaysTitle">${title}</h2>
+            <p class="grade-alert-description">${text}</p>
+            <button type="button" class="grade-alert-confirm">좋았어! 💪</button>
+        </div>`;
+    const button = overlay.querySelector('.grade-alert-confirm');
+    const dialog = { userName, close };
+    function close(advance = true) {
+        overlay.remove();
+        document.removeEventListener('keydown', onKeyDown);
+        if (workoutDaysDialog !== dialog) return;
+        workoutDaysDialog = null;
+        document.body.style.overflow = previousOverflow;
+        if (state.currentUser === userName && previousFocus?.isConnected) previousFocus.focus();
+        if (advance) {
+            saveWorkoutDaysSeen(userName, count).catch(error => console.warn('누적 운동일 확인 저장 실패:', error));
+            showNextCelebration();
+        }
+    }
+    function onKeyDown(event) {
+        if (event.key === 'Escape') { event.preventDefault(); close(); }
+        if (event.key === 'Tab') { event.preventDefault(); button.focus(); }
+    }
+    button.onclick = () => close();
+    workoutDaysDialog = dialog;
     document.body.appendChild(overlay);
     document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', onKeyDown);
@@ -373,7 +466,7 @@ function showLevelUp(toKey, userName) {
     const to = GRADES.find(g => g.key === toKey);
     if (!to || state.currentUser !== userName || state.isCoach || isImpersonatedStudent(userName) || gradeRank(toKey) <= gradeRank(state.gradeSeen)) return;
     discardOtherStudentCelebrations(userName);
-    if (prCelebrationDialog) {
+    if (prCelebrationDialog || workoutDaysDialog) {
         const queued = celebrationQueue.find(item => item.type === 'grade' && item.userName === userName);
         if (!queued) celebrationQueue.push({ type: 'grade', toKey, userName });
         else if (gradeRank(toKey) > gradeRank(queued.toKey)) queued.toKey = toKey;

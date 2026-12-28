@@ -5,7 +5,7 @@ import StudentInfo from '../components/StudentInfo';
 import { GoogleSheetsValueProvider } from '../contexts/GoogleSheetsContext';
 import { calculateMembershipStats, generateAttendanceHistory } from '../services/googleSheetsService';
 import { getActiveMakeupRequests, getHolidays } from '../services/firebaseService';
-import { getAttendanceTotal } from '../services/attendanceTotalService';
+import { getWorkoutDaysTotal } from '../services/workoutDaysService';
 
 const READ_ONLY_SHEETS = { calculateMembershipStats, generateAttendanceHistory };
 
@@ -39,7 +39,7 @@ export default function LiveStudentInfoReview({ user, studentData, onNavigate })
         getActiveMakeupRequests: async () => result.makeups,
         getHoldingHistory: async () => result.holdings,
         getHolidays: async () => result.holidays,
-        getAttendanceTotal,
+        getWorkoutDaysTotal,
     }), [result]);
 
     if (!username || !studentData || !loaded || result.error) return <div className="student-info-container">

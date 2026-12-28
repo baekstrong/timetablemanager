@@ -395,7 +395,7 @@ React Router 미사용. `App.jsx`의 `currentPage` state로 수동 관리:
 
 | 컬렉션 | 용도 |
 | --- | --- |
-| `users` | 로그인 계정 `{password, isCoach, createdAt}`. 웹 푸시 토큰 `{fcmToken, fcmUpdatedAt}` — 본인 기기가 저장하고(직전 토큰과 같으면 write 생략), FCM이 `registration-token-not-registered`를 뱉으면 `push.js`가 지운다. 티어(출석 등급) 필드 `{tier, tierMonth('YYYY-MM'), prevTier, tierScore, tierIntroPending, tierUpdatedAt}` — 본인 접속 시 `refreshStudentTier`, 코치 접속 시 `backfillTiersForMonth`가 갱신 (아래 '티어 시스템' 참고). 명예 졸업 `{graduated, graduatedAt}` — 코치만 씀 (아래 '명예 졸업' 참고) |
+| `users` | 로그인 계정 `{password, isCoach, createdAt}`. 웹 푸시 토큰 `{fcmToken, fcmUpdatedAt}` — 본인 기기가 저장하고(직전 토큰과 같으면 write 생략), FCM이 `registration-token-not-registered`를 뱉으면 `push.js`가 지운다. 티어(출석 등급) 필드 `{tier, tierMonth('YYYY-MM'), prevTier, tierScore, tierIntroPending, tierUpdatedAt}` — 본인 접속 시 `refreshStudentTier`, 코치 접속 시 `backfillTiersForMonth`가 갱신 (아래 '티어 시스템' 참고). 누적 운동일 축하 확인 `{workoutDaysSeen}` — 본인. 명예 졸업 `{graduated, graduatedAt}` — 코치만 씀 (아래 '명예 졸업' 참고) |
 | `makeupRequests` | 보강 신청 (status: active/completed/cancelled) |
 | `holdingRequests` | 홀딩 신청. `sheetsApplied` — 시트(M/N/O + 종료일)까지 반영됐는지. 생성 시 `false`, 시트 쓰기 성공 후 `markHoldingSheetsApplied`가 `true`. 필드가 아예 없는 옛 문서는 `==false` 쿼리에 안 걸려 소급 경보가 없다 (아래 '홀딩 신청 흐름' 참고) |
 | `absenceRequests` | 결석 신청 |
@@ -1236,9 +1236,12 @@ Codex의 프로젝트 진입 지침은 `AGENTS.md`다. 공통 업무 규칙은 �
 - `지난 같은 운동` 줄의 버튼을 `첫 세트만 채우기`(`fillStudentPreviousFirstSet`)·`전체 채우기`(기존 `지난 값 채우기`, `fillStudentPreviousValues`) 두 개로 나눴다. 첫 세트만 고르면 선택한 지난 날짜의 1세트만 남아 이후 세트는 직접 추가하거나 타이머로 이어 간다(1세트라 타이머 목표 세트 없음). 이미 입력한 값이 있으면 두 버튼 모두 바꾸기 전에 확인을 받는다.
 - 캐시 `20261224-first-set`(student-workspace/main/style). 새 Tailwind 클래스 없음. 회귀: `student-record-performance.test.js`.
 
-### 내 정보 누적 출석 (2026-12-28 사용자 요청)
+### 내 정보 누적 운동일 (2026-12-28 사용자 요청)
 
-- 내 정보 `출석 통계` 맨 위(일시정지 중에도 표시)에 `누적 출석 N회`를 보인다. 기준은 티어의 활동일과 같다: **훈련일지를 쓴 날 ∪ 자율운동 출석, 하루 1회**. 일지를 안 쓴 수업은 빠지며 화면에도 그렇게 적는다. 바로 아래 기존 `출석`은 이번 등록의 시간표로 계산한 값이라 두 숫자의 기준이 다르다.
-- 누적 출석과 헷갈린다는 사용자 의견으로 아래 네 칸은 `이번 수강권 (시작일 ~ 종료일)` 소제목으로 묶고 `총 수업`은 `등록한 수업`으로 바꿨다(같은 날). 이 칸은 현재 + 미리 등록한 수강의 전체 횟수다.
+- 내 정보 `출석 통계` 맨 위(일시정지 중에도 표시)에 `누적 운동일 N일`을 보인다(처음 이름은 `누적 출석`이었으나, 수업이 없는 날 쓴 일지도 세므로 같은 날 사용자가 이 이름을 골랐다). 기준은 티어의 활동일과 같다: **훈련일지를 쓴 날 ∪ 자율운동 출석, 하루 1일**. 일지를 안 쓴 수업은 빠지며 화면에도 그렇게 적는다. 바로 아래 기존 `출석`은 이번 등록의 시간표로 계산한 값이라 두 숫자의 기준이 다르다.
+- 누적 횟수와 헷갈린다는 사용자 의견으로 아래 네 칸은 `이번 수강권 (시작일 ~ 종료일)` 소제목으로 묶고 `총 수업`은 `등록한 수업`으로 바꿨다(같은 날). 이 칸은 현재 + 미리 등록한 수강의 전체 횟수다.
 - 시간표로 지난 수업까지 세지 말 것 — 등록이 끝나면 시트 D열이 지워지고 2025년은 월 시트가 일부만 있어 복원할 수 없다.
-- `attendanceTotalService.getAttendanceTotal`은 Firestore REST `runQuery`의 `select`로 날짜 칸만 읽는다(웹 SDK로 전체 기록을 받으면 수 MB). 전체 조회는 기기마다 30일에 한 번(`attendanceDays_v1_{이름}`), 그 사이엔 최근 35일만. 실패하면 0회가 아니라 `다시 불러오기`를 보인다. 회귀: `attendanceTotalService.test.js`.
+- `workoutDaysService.getWorkoutDaysTotal`(조회·판정 정본 `public/shared/workoutDays.js`, 훈련일지와 공유)은 Firestore REST `runQuery`의 `select`로 날짜 칸만 읽는다(웹 SDK로 전체 기록을 받으면 수 MB). 전체 조회는 기기마다 30일에 한 번(`attendanceDays_v1_{이름}`), 그 사이엔 최근 35일만. 실패하면 0일이 아니라 `다시 불러오기`를 보인다. 회귀: `workoutDaysService.test.js`.
+- **10일마다 축하 팝업 (2026-12-28 사용자 요청)**: 10일 단위는 작은 축하, 50일 단위는 색종이가 있는 특별 축하. 훈련일지는 그 날 첫 기록이 서버에 저장된 뒤 `records.js` `checkWorkoutDays`가 판정해 신기록·학년 축하와 같은 차례(`celebrationQueue`)로 띄운다. 자율운동 출석 등 훈련일지 밖에서 채운 횟수는 내 수업 첫 화면의 `WorkoutDaysCelebration`이 띄운다(계약서·성장 팝업이 먼저, 축하할 것이 없으면 기기당 3시간에 한 번만 조회).
+  - 확인한 횟수는 본인 `users/{이름}.workoutDaysSeen`(숫자, 낮추지 않음)이라 기기를 바꾸거나 기록을 지웠다 다시 써도 같은 횟수를 또 축하하지 않는다. 필드가 없는 사람은 방금 더해진 날을 뺀 횟수를 기준으로 잡아 **이미 지난 횟수는 축하하지 않는다**. 규칙 변경 없음. 코치의 수강생 화면 보기(빙의)에서는 띄우지도 저장하지도 않는다.
+  - 캐시 `20261228-workout-days`(records/auth/main/style, shared/workoutDays). 회귀: `workoutDaysService.test.js`·`records-growth.test.js`.
