@@ -21,6 +21,7 @@ it('내 정보의 기간·남은회차·홀딩·통계가 모두 동일한 두 �
     expect(html).toContain('16회 남음');
     expect(html).toContain('2회 남음');
     expect(html).toContain('(2개월 등록)');
-    expect(html).toMatch(/stat-value">16<\/div><div class="stat-label">총 수업/);
-    expect(html).toMatch(/stat-value">0<\/div><div class="stat-label">출석/);
+    expect(html).toMatch(/누적 출석[\s\S]*이번 수강권[\s\S]*등록한 수업/);
+    expect(html).toMatch(/stat-value">16회<\/div><div class="stat-label">등록한 수업/);
+    expect(html).toMatch(/stat-value">0회<\/div><div class="stat-label">출석/);
 });

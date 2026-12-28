@@ -266,7 +266,8 @@
 .attendance-total-value { font-size: 28px; font-weight: 800; color: var(--accent); }
 .attendance-total-note { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--text-secondary); word-break: keep-all; }
 .attendance-total-retry { min-height: 44px; padding: 8px 12px; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--canvas); color: var(--text); font: inherit; cursor: pointer; }
-.attendance-total + .stats-grid { margin-top: 16px; }
+.stats-subtitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 24px 0 12px; font-size: 15px; font-weight: 700; color: var(--text); }
+.stats-subtitle span { font-size: 13px; font-weight: 400; color: var(--text-secondary); }
 
 /* 출석 내역 */
 .attendance-list {
