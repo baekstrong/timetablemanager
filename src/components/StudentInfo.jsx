@@ -3,6 +3,8 @@ import { useGoogleSheets } from '../contexts/GoogleSheetsContext';
 // isExpiringSoon, isExpired 사용하지 않음 - 추후 필요시 복원
 import { getActiveMakeupRequests, getHoldingHistory, getHolidays } from '../services/firebaseService';
 import { getMembershipRegistrations, getMembershipHoldings, registrationContainsDate } from '../utils/membershipRegistrations';
+import { getAttendanceTotal } from '../services/attendanceTotalService';
+import AttendanceTotal from './AttendanceTotal';
 import ContractHistory from './ContractHistory';
 import PasswordChangeCard from './PasswordChangeCard';
 import './StudentInfo.css';
@@ -12,7 +14,7 @@ import './StudentInfo.css';
 // ⚠️ 예전엔 여기에 그럴싸한 목 데이터(2025-12-20~2026-01-19, 주2회, 남은 8회)가 있었다.
 // 오버레이가 Firebase만 기다리고 시트는 안 기다려서, 수강생 화면에 남의 날짜가 1~2초
 // 진짜처럼 떴다가 바뀌었다. 시트에 행이 없는 계정은 그 가짜가 영구히 보였다.
-const infoServices = { getActiveMakeupRequests, getHoldingHistory, getHolidays };
+const infoServices = { getActiveMakeupRequests, getHoldingHistory, getHolidays, getAttendanceTotal };
 
 const EMPTY_MEMBERSHIP = {
     studentName: '', startDate: '', endDate: '', weeklyFrequency: 0,
@@ -138,6 +140,10 @@ const StudentInfo = ({ user, studentData, isLoading = false, isImpersonating = f
         ? Math.min(100, (membershipInfo.attendanceCount / membershipInfo.totalClasses) * 100).toFixed(1)
         : '0.0';
 
+    const attendanceTotal = user?.username
+        ? <AttendanceTotal userName={user.username} load={services.getAttendanceTotal} />
+        : null;
+
     return (
         <div className="student-info-container">
             {stillLoading && (
@@ -216,6 +222,10 @@ const StudentInfo = ({ user, studentData, isLoading = false, isImpersonating = f
                                 ? '정규 수업 대신 자율운동으로 이용 중이라 일주일마다 1회씩 차감됩니다. 수업 재개는 코치에게 문의해주세요.'
                                 : '수강이 일시정지된 상태입니다. 재개는 코치에게 문의해주세요.'}
                         </p>
+                    </div>
+                    <div className="stats-card">
+                        <h2>출석 통계</h2>
+                        {attendanceTotal}
                     </div>
                     {!readOnly && !isImpersonating && <PasswordChangeCard userName={user.username} />}
                 </div>
@@ -316,6 +326,7 @@ const StudentInfo = ({ user, studentData, isLoading = false, isImpersonating = f
                 {/* 출석 통계 카드 */}
                 <div className="stats-card">
                     <h2>출석 통계</h2>
+                    {attendanceTotal}
                     <div className="stats-grid">
                         <div className="stat-item">
                             <div className="stat-icon">📊</div>

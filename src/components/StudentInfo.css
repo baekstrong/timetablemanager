@@ -259,6 +259,15 @@
     margin-top: 4px;
 }
 
+/* 누적 출석 */
+.attendance-total { padding: 16px 20px; background: var(--accent-10); border-radius: var(--r-md); }
+.attendance-total-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
+.attendance-total-label { font-size: 15px; font-weight: 700; color: var(--text); }
+.attendance-total-value { font-size: 28px; font-weight: 800; color: var(--accent); }
+.attendance-total-note { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--text-secondary); word-break: keep-all; }
+.attendance-total-retry { min-height: 44px; padding: 8px 12px; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--canvas); color: var(--text); font: inherit; cursor: pointer; }
+.attendance-total + .stats-grid { margin-top: 16px; }
+
 /* 출석 내역 */
 .attendance-list {
     display: flex;

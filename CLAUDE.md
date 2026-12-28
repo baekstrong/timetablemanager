@@ -1233,3 +1233,9 @@ Codex의 프로젝트 진입 지침은 `AGENTS.md`다. 공통 업무 규칙은 �
 
 - `지난 같은 운동` 줄의 버튼을 `첫 세트만 채우기`(`fillStudentPreviousFirstSet`)·`전체 채우기`(기존 `지난 값 채우기`, `fillStudentPreviousValues`) 두 개로 나눴다. 첫 세트만 고르면 선택한 지난 날짜의 1세트만 남아 이후 세트는 직접 추가하거나 타이머로 이어 간다(1세트라 타이머 목표 세트 없음). 이미 입력한 값이 있으면 두 버튼 모두 바꾸기 전에 확인을 받는다.
 - 캐시 `20261224-first-set`(student-workspace/main/style). 새 Tailwind 클래스 없음. 회귀: `student-record-performance.test.js`.
+
+### 내 정보 누적 출석 (2026-12-28 사용자 요청)
+
+- 내 정보 `출석 통계` 맨 위(일시정지 중에도 표시)에 `누적 출석 N회`를 보인다. 기준은 티어의 활동일과 같다: **훈련일지를 쓴 날 ∪ 자율운동 출석, 하루 1회**. 일지를 안 쓴 수업은 빠지며 화면에도 그렇게 적는다. 바로 아래 기존 `출석`은 이번 등록의 시간표로 계산한 값이라 두 숫자의 기준이 다르다.
+- 시간표로 지난 수업까지 세지 말 것 — 등록이 끝나면 시트 D열이 지워지고 2025년은 월 시트가 일부만 있어 복원할 수 없다.
+- `attendanceTotalService.getAttendanceTotal`은 Firestore REST `runQuery`의 `select`로 날짜 칸만 읽는다(웹 SDK로 전체 기록을 받으면 수 MB). 전체 조회는 기기마다 30일에 한 번(`attendanceDays_v1_{이름}`), 그 사이엔 최근 35일만. 실패하면 0회가 아니라 `다시 불러오기`를 보인다. 회귀: `attendanceTotalService.test.js`.
