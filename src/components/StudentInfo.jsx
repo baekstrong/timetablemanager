@@ -327,6 +327,10 @@ const StudentInfo = ({ user, studentData, isLoading = false, isImpersonating = f
                 <div className="stats-card">
                     <h2>출석 통계</h2>
                     {attendanceTotal}
+                    <h3 className="stats-subtitle">
+                        이번 수강권
+                        <span>{membershipInfo.startDate} ~ {membershipInfo.endDate}</span>
+                    </h3>
                     <div className="stats-grid">
                         <div className="stat-item">
                             <div className="stat-icon">📊</div>
@@ -338,15 +342,15 @@ const StudentInfo = ({ user, studentData, isLoading = false, isImpersonating = f
                         <div className="stat-item">
                             <div className="stat-icon">✅</div>
                             <div className="stat-info">
-                                <div className="stat-value">{membershipInfo.attendanceCount}</div>
+                                <div className="stat-value">{membershipInfo.attendanceCount}회</div>
                                 <div className="stat-label">출석</div>
                             </div>
                         </div>
                         <div className="stat-item">
                             <div className="stat-icon">📚</div>
                             <div className="stat-info">
-                                <div className="stat-value">{membershipInfo.totalClasses}</div>
-                                <div className="stat-label">총 수업</div>
+                                <div className="stat-value">{membershipInfo.totalClasses}회</div>
+                                <div className="stat-label">등록한 수업</div>
                             </div>
                         </div>
                         <div className="stat-item">
