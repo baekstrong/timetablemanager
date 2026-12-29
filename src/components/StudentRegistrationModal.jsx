@@ -18,6 +18,7 @@ import { sendApprovalNotifications } from '../services/smsService';
 import { formatEntranceDate } from '../utils/dateUtils';
 import { defaultRegistrationSheet } from '../utils/registrationTargetSheet';
 import { nextClassDayAfter } from '../utils/registrationStartDate';
+import { REGISTRATION_MONTH_OPTIONS, previousRegistrationMonths, renewalMonthsFields, unusedHoldingStatus } from '../utils/renewalMonths';
 import { db } from '../config/firebase';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { CONTRACT_VERSION } from '../data/contractTerms';
@@ -162,6 +163,8 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
 
     // 재등록: 직전 등록 종료일(YYYY-MM-DD). 시간표를 바꾸면 이 날 다음 수업일로 시작날짜를 다시 맞춘다.
     const [renewPrevEnd, setRenewPrevEnd] = useState('');
+    // 재등록: 직전 등록 개월 수. null = 아직 안 불러옴, 0 = 불러왔지만 시트에서 알 수 없음
+    const [renewPrevMonths, setRenewPrevMonths] = useState(null);
     const holidaysRef = useRef([]);
     holidaysRef.current = holidays;
 
@@ -246,7 +249,7 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
 
     // 종료날짜 자동 계산 (결석일 반영)
     useEffect(() => {
-        if (!form.시작날짜 || !form.주횟수 || !form['요일 및 시간']) {
+        if (!form.시작날짜 || !form.주횟수 || !form['요일 및 시간'] || !form.등록개월수) {
             setForm(prev => ({ ...prev, 종료날짜: '' }));
             return;
         }
@@ -354,11 +357,23 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
             const updated = { ...prev, [field]: value };
             // 등록개월수 변경 시 홀딩 사용여부 자동 설정 (재등록 모드에서만)
             if (field === '등록개월수' && registrationType === 'renew') {
-                const months = parseInt(value || '1');
-                updated['홀딩 사용여부'] = months > 1 ? `X(0/${months})` : 'X';
+                updated['홀딩 사용여부'] = unusedHoldingStatus(value);
             }
             return updated;
         });
+    };
+
+    // 개월 수 칸은 재등록에만 보인다. 신규로 바꾸면 1개월로 되돌려야 불러온 3개월이 숨은 채 저장되지 않는다.
+    const changeRegistrationType = (type) => {
+        if (type === registrationType) return;
+        setRegistrationType(type);
+        setForm(prev => ({ ...prev, ...renewalMonthsFields(type === 'new' ? 1 : renewPrevMonths ?? 1) }));
+    };
+
+    const confirmMonthsSelected = () => {
+        if (form.등록개월수) return true;
+        alert('등록개월수를 선택해주세요.');
+        return false;
     };
 
     // 재등록 모드: 이름 검색
@@ -381,6 +396,8 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                 let autoStartDate = '';
                 const prevEndDate = endDateStr ? convertYYMMDDtoDate(endDateStr) : null;
                 setRenewPrevEnd(prevEndDate ? formatDateInput(prevEndDate) : '');
+                const prevMonths = previousRegistrationMonths(getStudentField(result.student, '홀딩 사용여부'));
+                setRenewPrevMonths(prevMonths ?? 0);
                 if (prevEndDate && scheduleStr) {
                     const nextDay = nextClassDayAfter(prevEndDate, scheduleStr, (d) => !!getHolidayName(d, holidays));
                     if (nextDay) autoStartDate = formatDateInput(nextDay);
@@ -394,13 +411,15 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                     핸드폰: getStudentField(result.student, '핸드폰') || '',
                     성별: getStudentField(result.student, '성별') || '',
                     직업: getStudentField(result.student, '직업') || '',
-                    '홀딩 사용여부': 'X',
+                    ...renewalMonthsFields(prevMonths),
                     결제금액: getStudentField(result.student, '결제금액') || '',
                     시작날짜: autoStartDate,
                 }));
-                alert(`${result.foundSheetName}에서 정보를 불러왔습니다.`);
+                alert(`${result.foundSheetName}에서 정보를 불러왔습니다.\n${prevMonths ? `직전 등록: ${prevMonths}개월` : '직전 등록 개월 수를 알 수 없습니다. 등록개월수를 직접 선택해주세요.'}`);
             } else {
                 setRenewPrevEnd('');
+                setRenewPrevMonths(null);
+                setForm(prev => ({ ...prev, ...renewalMonthsFields(1) }));
                 alert('수강생을 찾을 수 없습니다.');
             }
         } catch (err) {
@@ -416,6 +435,7 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
             alert('필수 항목을 모두 입력해주세요.\n(이름, 주횟수, 요일 및 시간, 시작날짜, 대상 시트)');
             return;
         }
+        if (!confirmMonthsSelected()) return;
         // 신규 등록은 로그인 계정 생성을 위해 비밀번호 필수
         if (registrationType === 'new' && !form.비밀번호.trim()) {
             alert('신규 등록은 로그인 비밀번호를 입력해야 합니다.');
@@ -683,6 +703,7 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
             alert('필수 항목을 모두 입력해주세요.\n(이름, 주횟수, 요일 및 시간, 시작날짜, 대상 시트)');
             return;
         }
+        if (!confirmMonthsSelected()) return;
 
         setSubmitting(true);
         try {
@@ -745,13 +766,13 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                 <div className="reg-tab-toggle">
                     <button
                         className={`reg-tab-btn ${registrationType === 'new' ? 'active' : ''}`}
-                        onClick={() => setRegistrationType('new')}
+                        onClick={() => changeRegistrationType('new')}
                     >
                         신규
                     </button>
                     <button
                         className={`reg-tab-btn ${registrationType === 'renew' ? 'active' : ''}`}
-                        onClick={() => setRegistrationType('renew')}
+                        onClick={() => changeRegistrationType('renew')}
                     >
                         재등록
                     </button>
@@ -811,10 +832,17 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                             value={form.등록개월수}
                             onChange={(e) => handleChange('등록개월수', e.target.value)}
                         >
-                            <option value="1">1개월</option>
-                            <option value="2">2개월</option>
-                            <option value="3">3개월</option>
+                            {!form.등록개월수 && <option value="">선택하세요</option>}
+                            {REGISTRATION_MONTH_OPTIONS.map(m => <option key={m} value={m}>{m}개월</option>)}
                         </select>
+                        {renewPrevMonths === 0 && !form.등록개월수 && (
+                            <div className="reg-startcal-warn">직전 등록 개월 수를 알 수 없습니다. 직접 선택해주세요.</div>
+                        )}
+                        {renewPrevMonths > 0 && (String(renewPrevMonths) === form.등록개월수 ? (
+                            <div className="reg-startcal-hint">직전 등록과 같은 {renewPrevMonths}개월</div>
+                        ) : (
+                            <div className="reg-startcal-warn">직전 등록은 {renewPrevMonths}개월이었습니다. 개월 수와 결제금액을 확인하세요.</div>
+                        ))}
                         {parseInt(form.등록개월수) > 1 && (
                             <div className="field-hint">
                                 홀딩 사용여부: {form['홀딩 사용여부']}
@@ -923,7 +951,7 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                     <div className="reg-field-group">
                         <label>종료날짜 (자동계산)</label>
                         <div className={`reg-end-date-display ${form.종료날짜 ? '' : 'empty'}`}>
-                            {form.종료날짜 || '시작날짜, 주횟수, 요일을 입력하세요'}
+                            {form.종료날짜 || (form.등록개월수 ? '시작날짜, 주횟수, 요일을 입력하세요' : '등록개월수를 선택하세요')}
                         </div>
                     </div>
                 </div>
