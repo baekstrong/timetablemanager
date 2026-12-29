@@ -580,75 +580,83 @@ export const invalidateStudentSheetCache = () => {
   _pausedSheetInflight.clear();
 };
 
+const studentSheetStore = (pausedOnly) => (pausedOnly
+  ? { cache: _pausedSheetCache, inflight: _pausedSheetInflight, columns: 'B:H' }
+  : { cache: _studentSheetCache, inflight: _studentSheetInflight, columns: 'A:R' });
+
 // 실패를 월별 요청으로 증폭시키지 않는다. 빈 시트는 정상 빈 결과다.
-const _fetchStudentSheets = async (names, pausedOnly = false) => {
+// targets: [{ name, pausedOnly }] → 같은 순서의 학생 배열
+const _fetchStudentSheets = async (targets) => {
   const generation = studentSheetGeneration;
-  const cache = pausedOnly ? _pausedSheetCache : _studentSheetCache;
-  const valueRanges = await batchReadSheetData(names.map(n => `${n}!${pausedOnly ? 'B:H' : 'A:R'}`));
-  if (valueRanges.length !== names.length) throw new Error('시트 응답이 불완전합니다. 다시 확인해주세요.');
-  if (generation !== studentSheetGeneration) return readStudentSheets(names, pausedOnly);
-  const map = new Map();
-  await Promise.all(names.map(async (name, i) => {
-    const rows = valueRanges[i]?.values || [];
-    const parsed = parseStudentData(rows);
+  const valueRanges = await batchReadSheetData(
+    targets.map(({ name, pausedOnly }) => `${name}!${studentSheetStore(pausedOnly).columns}`));
+  if (valueRanges.length !== targets.length) throw new Error('시트 응답이 불완전합니다. 다시 확인해주세요.');
+  if (generation !== studentSheetGeneration) {
+    const maps = await readStudentSheetGroups(targets.map(({ name, pausedOnly }) => ({ sheetNames: [name], pausedOnly })));
+    return targets.map(({ name }, i) => maps[i].get(name) || []);
+  }
+  return targets.map(({ name, pausedOnly }, i) => {
+    const parsed = parseStudentData(valueRanges[i]?.values || []);
     const students = pausedOnly ? parsed.filter(isPausedRegistration) : parsed;
     students.forEach(s => { s._foundSheetName = name; });
-    cache.set(name, { time: Date.now(), students });
-    map.set(name, students);
-  }));
-  return map;
+    studentSheetStore(pausedOnly).cache.set(name, { time: Date.now(), students });
+    return students;
+  });
 };
 
 /**
- * 여러 학생 시트(월별)를 캐시·dedup·batchGet으로 읽어 시트별 파싱 학생 배열 맵 반환.
- * 캐시에 있으면 재사용, 진행 중이면 그 요청을 공유, 미스인 시트만 묶어 읽는다.
+ * 여러 학생 시트(월별)를 캐시·dedup·batchGet으로 읽어 묶음별 {시트명 → 파싱 학생 배열} 맵 반환.
+ * 캐시에 있으면 재사용, 진행 중이면 그 요청을 공유, 미스인 시트만 **묶음이 여럿이어도 한 요청으로** 읽는다.
  * 반환 객체는 호출자별 얕은 복제본이라 자유롭게 변형해도 캐시가 오염되지 않는다.
- * @param {Array<string>} sheetNames
- * @param {boolean} pausedOnly - 과거 시트는 B:H의 정지 행만 별도 캐시한다.
- * @returns {Promise<Map<string, Array>>}
+ * @param {Array<{sheetNames: Array<string>, pausedOnly?: boolean}>} groups - pausedOnly면 과거 시트의 B:H 정지 행만 별도 캐시한다.
+ * @returns {Promise<Array<Map<string, Array>>>}
  */
-const readStudentSheets = async (sheetNames, pausedOnly = false) => {
-  const cache = pausedOnly ? _pausedSheetCache : _studentSheetCache;
-  const inflight = pausedOnly ? _pausedSheetInflight : _studentSheetInflight;
+const readStudentSheetGroups = async (groups) => {
   // 미래 월 등 아직 없는 시트가 batchGet 전체를 실패시키지 않도록 필터링.
   const available = new Set(await getAllSheetNames());
-  sheetNames = sheetNames.filter(name => available.has(name));
   const now = Date.now();
-  const promiseByName = new Map();
   const toFetch = [];
 
-  for (const name of sheetNames) {
-    if (promiseByName.has(name)) continue; // 중복 입력 무시
-    const cached = cache.get(name);
-    if (cached && (now - cached.time) < STUDENT_SHEET_CACHE_TTL) {
-      promiseByName.set(name, Promise.resolve(cached.students));
-    } else if (inflight.has(name)) {
-      promiseByName.set(name, inflight.get(name)); // 진행 중 요청 공유
-    } else {
-      toFetch.push(name);
+  const promiseMaps = groups.map(({ sheetNames, pausedOnly = false }) => {
+    const { cache, inflight } = studentSheetStore(pausedOnly);
+    const promiseByName = new Map();
+    for (const name of sheetNames) {
+      if (!available.has(name) || promiseByName.has(name)) continue; // 없는 시트·중복 입력 무시
+      const cached = cache.get(name);
+      if (cached && (now - cached.time) < STUDENT_SHEET_CACHE_TTL) {
+        promiseByName.set(name, Promise.resolve(cached.students));
+      } else if (inflight.has(name)) {
+        promiseByName.set(name, inflight.get(name)); // 진행 중 요청 공유
+      } else {
+        promiseByName.set(name, null); // 순서를 지키며 아래에서 한 요청으로 채운다
+        toFetch.push({ name, pausedOnly, promiseByName });
+      }
     }
-  }
+    return promiseByName;
+  });
 
   if (toFetch.length > 0) {
     const generation = studentSheetGeneration;
-    const batchPromise = _fetchStudentSheets(toFetch, pausedOnly)
+    const batchPromise = _fetchStudentSheets(toFetch)
       .finally(() => {
-        if (generation === studentSheetGeneration) toFetch.forEach(n => inflight.delete(n));
+        if (generation !== studentSheetGeneration) return;
+        toFetch.forEach(({ name, pausedOnly }) => studentSheetStore(pausedOnly).inflight.delete(name));
       });
-    toFetch.forEach(name => {
-      const p = batchPromise.then(map => map.get(name) || []);
-      inflight.set(name, p);
+    toFetch.forEach(({ name, pausedOnly, promiseByName }, i) => {
+      const p = batchPromise.then(lists => lists[i]);
+      studentSheetStore(pausedOnly).inflight.set(name, p);
       promiseByName.set(name, p);
     });
   }
 
-  const result = new Map();
-  await Promise.all([...promiseByName.keys()].map(async name => {
-    const students = await promiseByName.get(name);
-    result.set(name, (students || []).map(s => ({ ...s }))); // 호출자별 복제본
+  return Promise.all(promiseMaps.map(async promiseByName => {
+    const lists = await Promise.all(promiseByName.values());
+    return new Map([...promiseByName.keys()].map((name, i) =>
+      [name, lists[i].map(s => ({ ...s }))])); // 호출자별 복제본
   }));
-  return result;
 };
+
+const readStudentSheets = async (sheetNames) => (await readStudentSheetGroups([{ sheetNames }]))[0];
 
 /**
  * Write data to Google Sheets
@@ -1303,11 +1311,12 @@ export const getAllStudentsFromAllSheets = async () => {
 
   // 캐시·dedup·batchGet 묶음 읽기 (할당량 절약)
   // 장기 정지는 결제월 창 밖에서도 잔여가 살아 있다. 오래된 시트는 B:H만
-  // 현재 창 조회와 병렬로 읽고, 정지 행만 추가한다(매출/연락처 전체 로드 금지).
+  // 현재 창과 한 요청으로 묶어 읽고, 정지 행만 추가한다(매출/연락처 전체 로드 금지).
+  // 따로 보내면 쉬던 서버를 하나 더 깨워 코치 첫 화면이 그만큼 늦어진다.
   const olderSheets = sheets.filter(name => name.startsWith('등록생 목록(') && !studentSheets.includes(name));
-  const [sheetMap, olderMap] = await Promise.all([
-    readStudentSheets(studentSheets),
-    readStudentSheets(olderSheets, true),
+  const [sheetMap, olderMap] = await readStudentSheetGroups([
+    { sheetNames: studentSheets },
+    { sheetNames: olderSheets, pausedOnly: true },
   ]);
   const oldPaused = olderSheets.flatMap(name => olderMap.get(name) || []);
   const allStudents = [...studentSheets.flatMap(name => sheetMap.get(name) || []), ...oldPaused];
