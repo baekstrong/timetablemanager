@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/preview/{*main.{js,jsx},TodayPreview.jsx}",
+    "public/sw.js",
+    "public/training-log/js/main.js",
+    "public/training-log/js/modules/*.js",
+    "netlify/functions/*.js",
+    "functions/*.js",
+    "scripts/**/*.{js,mjs,cjs}",
+    "*.test.mjs",
+    "vitest.rules.config.*"
+  ],
+  "ignore": ["**/*.css"],
+  "ignoreExportsUsedInFile": true
+}
