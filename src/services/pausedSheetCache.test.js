@@ -91,3 +91,35 @@ it('과거 B:H 캐시가 있어도 본인 현재 등록은 A:R로 확인하여 �
     expect(result.student._nextRegistration['시작날짜']).toBe('261101');
     expect(reads.filter(ranges => ranges.includes(`${oldSheet}!A:R`))).toHaveLength(1);
 });
+
+it('최근 명단(A:R)과 과거 정지 명단(B:H)을 한 요청으로 묶어 읽는다', async () => {
+    const result = await service.getAllStudentsFromAllSheets();
+    expect(reads).toEqual([[`${recentSheet}!A:R`, `${oldSheet}!B:H`]]);
+    expect(result.find(row => row['이름'] === '정지회원')._pausedTotal).toBe(5);
+    // 정지가 아닌 과거 행은 부분 조회(B:H)로 명단에 섞이지 않는다.
+    expect(result.find(row => row['이름'] === '재개회원')._foundSheetName).toBe(recentSheet);
+});
+
+it('명단 조회와 본인 조회가 겹쳐도 같은 범위를 두 번 읽지 않고 본인 등록은 A:R로 확인한다', async () => {
+    const [all, found] = await Promise.all([
+        service.getAllStudentsFromAllSheets(),
+        service.findStudentAcrossSheets('재개회원', { requireActive: true }),
+    ]);
+    expect(reads.flat().sort()).toEqual([`${oldSheet}!A:R`, `${oldSheet}!B:H`, `${recentSheet}!A:R`].sort());
+    expect(all.find(row => row['이름'] === '정지회원')._pausedTotal).toBe(5);
+    expect(found.student['결제금액']).toBe('31');
+});
+
+it('묶어 읽는 중 시트가 바뀌면 최근 명단과 과거 정지 명단을 모두 다시 읽는다', async () => {
+    holdOld = true;
+    const request = service.getAllStudentsFromAllSheets();
+    await vi.waitFor(() => expect(releaseOld).toBeTypeOf('function'));
+    oldRemaining = 2;
+    await service.batchUpdateSheet([{ range: `${oldSheet}!H3`, values: [['2회']] }]);
+    releaseOld();
+    const result = await request;
+    expect(result.find(row => row['이름'] === '정지회원')._pausedTotal).toBe(2);
+    expect(result.find(row => row['이름'] === '재개회원')._foundSheetName).toBe(recentSheet);
+    expect(reads).toHaveLength(2);
+    expect(reads[1]).toEqual(reads[0]);
+});
