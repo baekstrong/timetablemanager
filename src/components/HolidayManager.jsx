@@ -326,11 +326,10 @@ const HolidayManager = ({ onBack }) => {
                                             ${customHoliday ? 'holding-day' : ''}
                                             ${isPast ? 'past' : ''}`}
                                         onClick={() => handleDateClick(date)}
-                                        style={customHoliday ? { background: '#fef3c7', borderColor: '#f59e0b' } : {}}
                                     >
                                         <span className="day-number">{date.getDate()}</span>
                                         {koreanHoliday && <span className="holiday-badge">{koreanHoliday}</span>}
-                                        {customHoliday && <span className="holding-badge" style={{ background: '#f59e0b' }}>휴무</span>}
+                                        {customHoliday && <span className="holding-badge">휴무</span>}
                                     </div>
                                 );
                             })}
@@ -338,13 +337,13 @@ const HolidayManager = ({ onBack }) => {
 
                         <div className="calendar-legend">
                             <div className="legend-item">
-                                <span className="legend-dot holiday">●</span> 공휴일
+                                <span className="legend-dot holiday" /> 공휴일
                             </div>
                             <div className="legend-item">
-                                <span className="legend-dot" style={{ background: '#f59e0b' }}>●</span> 설정된 휴일
+                                <span className="legend-dot holding" /> 설정된 휴일
                             </div>
                             <div className="legend-item">
-                                <span className="legend-dot selected">●</span> 선택됨
+                                <span className="legend-dot selected" /> 선택됨
                             </div>
                         </div>
                     </div>

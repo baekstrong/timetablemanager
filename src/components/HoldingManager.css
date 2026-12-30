@@ -502,11 +502,6 @@
     background: var(--accent-10);
 }
 
-.calendar-day.holding-day {
-    border-color: #f59e0b;
-    background: #fff7ed;
-}
-
 .calendar-day.selected {
     border: 2px solid var(--accent-hover);
     background: var(--accent);
@@ -556,8 +551,6 @@
     right: 2px;
     font-size: 8px;
     padding: 2px 4px;
-    background: #f59e0b;
-    color: white;
     border-radius: 4px;
     font-weight: 700;
 }
@@ -580,18 +573,27 @@
     color: var(--text-secondary);
 }
 
+/* 점은 글자(●) 없이 배경으로만 그린다. 둘을 같이 쓰면 두 겹으로 어긋나 보인다. */
 .legend-dot {
+    flex: none;
     width: 12px;
     height: 12px;
     border-radius: 50%;
 }
 
-.legend-dot.class {
+.legend-dot.class,
+.legend-dot.selected {
     background: var(--accent);
 }
 
+.legend-dot.makeup,
 .legend-dot.holding {
-    background: #f59e0b;
+    background: var(--caution);
+}
+
+.legend-dot.absence,
+.legend-dot.holiday {
+    background: var(--error);
 }
 
 /* 선택된 정보 */
@@ -653,11 +655,6 @@
     border-radius: 20px;
     font-size: 13px;
     font-weight: 600;
-}
-
-/* 선택된 날짜 범례 추가 */
-.legend-dot.selected {
-    background: var(--accent);
 }
 
 /* 홀딩 내역 일수 표시 */
@@ -753,23 +750,23 @@
 
 /* Absence Day Styling (Red) */
 .calendar-day.absence-day {
-    border-color: #ef4444 !important;
-    background: #fee2e2 !important;
+    border-color: var(--error) !important;
+    background: #E94E581A !important;
 }
 
 .calendar-day.absence-day .day-badge {
-    background: #ef4444;
+    background: var(--error);
     color: white;
 }
 
 /* Holiday Day Styling (Red) */
 .calendar-day.holiday-day {
-    border-color: #dc2626 !important;
-    background: #fef2f2 !important;
+    border-color: var(--error) !important;
+    background: #E94E581A !important;
 }
 
 .calendar-day.holiday-day .day-number {
-    color: #dc2626;
+    color: #BA3E46; /* 작은 글자라 --error를 20% 어둡게. color-mix는 구형 사파리에서 안 먹는다 */
     font-weight: bold;
 }
 
@@ -780,7 +777,7 @@
     transform: translateX(-50%);
     font-size: 7px;
     padding: 1px 3px;
-    background: #dc2626;
+    background: #BA3E46;
     color: white;
     border-radius: 4px;
     font-weight: 700;
@@ -789,12 +786,12 @@
 
 /* Update existing holding-day to be orange */
 .calendar-day.holding-day {
-    border-color: #f59e0b !important;
-    background: #fff7ed !important;
+    border-color: var(--caution) !important;
+    background: #EDBC401A !important;
 }
 
 .calendar-day.holding-day .day-badge {
-    background: #f59e0b;
+    background: var(--caution);
     color: white;
 }
 
@@ -809,26 +806,13 @@
 }
 
 .holding-badge {
-    background: #f59e0b;
-    color: white;
+    background: var(--caution);
+    color: var(--text);
 }
 
 .absence-badge {
-    background: #ef4444;
+    background: var(--error);
     color: white;
-}
-
-/* Legend dot colors */
-.legend-dot.holding {
-    color: #f59e0b;
-}
-
-.legend-dot.absence {
-    color: #ef4444;
-}
-
-.legend-dot.holiday {
-    color: #dc2626;
 }
 
 /* 수강 기간 외 날짜 스타일 */

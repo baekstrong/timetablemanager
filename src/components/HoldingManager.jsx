@@ -920,8 +920,8 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                                     >
                                         <span className="day-number">{date.getDate()}</span>
                                         {isClass && !isMakeupDay && !isHolding && <span className="class-indicator">●</span>}
-                                        {isMakeupDay && !isHolding && <span className="class-indicator" style={{ color: '#f59e0b' }}>●</span>}
-                                        {isMakeupDay && !isHolding && <span className="makeup-badge" style={{ fontSize: '9px', color: '#f59e0b', fontWeight: 600 }}>보강</span>}
+                                        {isMakeupDay && !isHolding && <span className="class-indicator" style={{ color: 'var(--caution)' }}>●</span>}
+                                        {isMakeupDay && !isHolding && <span className="makeup-badge" style={{ fontSize: '9px', color: 'var(--text)', fontWeight: 600 }}>보강</span>}
                                         {isHolding && <span className="holding-badge">홀딩</span>}
                                         {isAbsence && <span className="absence-badge">결석</span>}
                                         {holidayName && <span className="holiday-badge">{holidayName}</span>}
@@ -932,22 +932,22 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
 
                         <div className="calendar-legend">
                             <div className="legend-item">
-                                <span className="legend-dot class">●</span> 수업일
+                                <span className="legend-dot class" /> 수업일
                             </div>
                             <div className="legend-item">
-                                <span className="legend-dot" style={{ color: '#f59e0b' }}>●</span> 보강
+                                <span className="legend-dot makeup" /> 보강
                             </div>
                             <div className="legend-item">
-                                <span className="legend-dot holding">●</span> 홀딩 신청
+                                <span className="legend-dot holding" /> 홀딩 신청
                             </div>
                             <div className="legend-item">
-                                <span className="legend-dot absence">●</span> 결석 신청
+                                <span className="legend-dot absence" /> 결석 신청
                             </div>
                             <div className="legend-item">
-                                <span className="legend-dot holiday">●</span> 공휴일
+                                <span className="legend-dot holiday" /> 공휴일
                             </div>
                             <div className="legend-item">
-                                <span className="legend-dot selected">●</span> 선택됨
+                                <span className="legend-dot selected" /> 선택됨
                             </div>
                         </div>
                     </div>

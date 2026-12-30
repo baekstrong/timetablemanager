@@ -70,6 +70,7 @@ Channel Talk/Bezier 기반. **완전 플랫**(그라데이션·장식 그림자 
 - 액센트: `--accent #329BE7`, `--accent-hover #327AB8`, `--accent-light #47C8FF`, `--accent-10/20/30`(알파)
 - 표면: `--canvas #fff`, `--surface #FCFCFC`, `--canvas-tint #F7F7F8`, `--hairline #EFEFF0`
 - 텍스트: `--text`, `--text-secondary`, `--text-muted #A7A7AA`, `--cta-dark #242428`
+- 홀딩·결석 달력과 코치 휴일 관리 달력은 `HoldingManager.css`를 함께 쓴다. 달력 설명의 점(`.legend-dot`)은 **빈 칸에 배경색으로만** 그린다(글자 `●`를 같이 넣으면 두 겹으로 겹쳐 보인다). 보강·홀딩·휴무는 `--caution`, 결석·공휴일은 `--error`(2026-12-30, 회귀 `calendarLegend.test.js`).
 - 상태: `--success #31A552`, `--caution #EDBC40`, `--error #E94E58`, `--info #5E56F0`
 - 모션: `--ease cubic-bezier(0.3,0,0,1)`, `--dur-s/m/l` 150/300/450ms
 - 폰트: `--font` = Inter + Noto Sans KR (weight 400/700)
