@@ -35,5 +35,5 @@ export function savedSetsHTML(data) {
     const grouped = groups.map(({ label, count }) => line(`${label} ${count}세트`)).join('');
     if (groups.length === parts.length) return grouped; // 묶인 세트가 없으면 펼칠 것도 없다
     const detail = parts.map((part, index) => line(`${index + 1}세트: ${part.join(' × ')}`)).join('');
-    return `<div><div>${grouped}</div><div hidden>${detail}</div><button type="button" aria-expanded="false" onclick="${TOGGLE}" class="text-xs text-[#329BE7] hover:text-[#327AB8] py-1">자세히 보기</button></div>`;
+    return `<div><div>${grouped}</div><div hidden>${detail}</div><button type="button" aria-expanded="false" onclick="${TOGGLE}" style="padding-left:0" class="text-xs text-[#329BE7] hover:text-[#327AB8] py-1">자세히 보기</button></div>`;
 }
