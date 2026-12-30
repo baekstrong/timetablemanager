@@ -1,5 +1,5 @@
 import { localDate, escapeHTML } from './student-workspace-logic.js?v=20260925-student-ux';
-import { savedSetsHTML } from './saved-sets.js?v=20261230-set-groups';
+import { savedSetsHTML } from './saved-sets.js?v=20261230-set-detail';
 import { coachChecklistListHTML } from './coach-checklist-card.js?v=20261105-record-coach-checklist';
 import { planWorkoutDaysCelebration, readWorkoutDays, workoutDaysMessage } from '../../../shared/workoutDays.js?v=20261228-workout-days';
 import { state, db, firebaseInitialized, persistenceEnabled } from '../state.js';
