@@ -2,7 +2,7 @@ import { state, db, firebaseInitialized } from '../state.js';
 import { getKoreanInitial, getStudentColor, getStudentBadgeColor, getStudentTextColor, formatDate, debounce } from '../utils.js';
 
 const debouncedLoadAllRecords = debounce(loadAllRecords, 300);
-import { normalizeSet } from './sets.js?v=20260925-student-ux';
+import { savedSetsHTML } from './saved-sets.js?v=20261230-set-groups';
 import { groupSessionsByDate, defaultSessionDate } from './session-logic.js';
 import { resolveClassSlot, previousSlot, rosterFor, slotHasEnded, weekdayDates, PERIODS } from './class-period.js';
 import { nextStage, stageHint } from './quick-nav-stage.js';
@@ -1628,27 +1628,6 @@ export async function loadAllRecords() {
                 const data = doc.data;
                 const dateTime = data.timestamp ? data.timestamp.toDate().toLocaleString('ko-KR') : '방금 전';
 
-                let setsDisplay = '';
-                if (data.sets && Array.isArray(data.sets)) {
-                    setsDisplay = data.sets.map((set, idx) => {
-                        const normalized = normalizeSet(set);
-                        const intensityStr = normalized.intensity.unit === '맨몸'
-                            ? '맨몸'
-                            : `${normalized.intensity.value}${normalized.intensity.unit}`;
-                        let repsStr = '';
-
-                        if (normalized.reps.unit === '초 x 회') {
-                            repsStr = `${normalized.reps.value}초 × ${normalized.reps.count || '?'}회`;
-                        } else {
-                            repsStr = `${normalized.reps.value}${normalized.reps.unit}`;
-                        }
-
-                        return `<div class="text-sm text-gray-600">${idx + 1}세트: ${escCoach(intensityStr)} × ${escCoach(repsStr)}</div>`;
-                    }).join('');
-                } else {
-                    setsDisplay = `<p class="text-gray-600">${escCoach(data.weight)}kg × ${escCoach(data.reps)}회 × ${escCoach(data.sets)}세트</p>`;
-                }
-
                 const bgColor = getStudentColor(data.userName, state.allStudents);
 
                 html += `
@@ -1665,7 +1644,7 @@ export async function loadAllRecords() {
                     
                     <div class="mb-3">
                         <h4 class="font-bold text-lg text-gray-800 mb-1">${escCoach(data.exercise)}</h4>
-                        ${setsDisplay}
+                        ${savedSetsHTML(data)}
                         ${data.memo ? `<p class="text-sm text-gray-600 mt-2" style="white-space: pre-wrap;">📝 ${escCoach(data.memo)}</p>` : ''}
                         <p class="text-xs text-gray-400 mt-1">${dateTime}</p>
                     </div>
@@ -1862,19 +1841,6 @@ function renderCoachRecordCard(item, pinnedList = []) {
     const memoRows = Array.isArray(pinned?.items) && pinned.items.length ? pinned.items
         : (pinned && pinned.memo) || data.memo ? [{ text: (pinned && pinned.memo) || data.memo, at: '' }] : [];
     const md = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}`; };
-    let setsDisplay = '';
-    if (Array.isArray(data.sets)) {
-        setsDisplay = data.sets.map((set, idx) => {
-            const n = normalizeSet(set);
-            const intensityStr = n.intensity.unit === '맨몸' ? '맨몸' : `${n.intensity.value}${n.intensity.unit}`;
-            const repsStr = n.reps.unit === '초 x 회'
-                ? `${n.reps.value}초 × ${n.reps.count || '?'}회`
-                : `${n.reps.value}${n.reps.unit}`;
-            return `<div class="text-sm text-gray-600">${idx + 1}세트: ${escCoach(intensityStr)} × ${escCoach(repsStr)}</div>`;
-        }).join('');
-    } else if (data.weight != null) {
-        setsDisplay = `<div class="text-sm text-gray-600">${escCoach(data.weight)}kg × ${escCoach(data.reps)}회 × ${escCoach(data.sets)}세트</div>`;
-    }
     const time = (data.timestamp && data.timestamp.toDate)
         ? data.timestamp.toDate().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
         : '';
@@ -1886,7 +1852,7 @@ function renderCoachRecordCard(item, pinnedList = []) {
                 <span class="text-xs text-gray-400">${escCoach(time)}</span>
             </div>
         </div>
-        ${setsDisplay}
+        ${savedSetsHTML(data)}
         ${memoRows.length ? `<ul class="mt-2 bg-[#F7F7F8] border-l-4 border-[#329BE7] rounded px-3 py-1.5">${memoRows.map(item => `<li class="flex items-start gap-2 py-1 text-sm text-gray-800 leading-relaxed"><span class="text-[#329BE7] shrink-0">•</span><span class="flex-1 min-w-0" style="white-space:pre-wrap;">${escCoach(item.text)}</span>${memoPhotoThumbHTML(item.photo, `window.openMemoPhotoViewer?.('${escCoach(memoPhotoUrl(item.photo, 'full'))}')`, 32)}${item.at ? `<span class="text-[11px] text-gray-400 shrink-0 pt-0.5">${md(item.at)}</span>` : ''}</li>`).join('')}</ul>` : ''}
     </div>`;
 }

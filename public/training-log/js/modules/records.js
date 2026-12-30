@@ -1,4 +1,5 @@
 import { localDate, escapeHTML } from './student-workspace-logic.js?v=20260925-student-ux';
+import { savedSetsHTML } from './saved-sets.js?v=20261230-set-groups';
 import { coachChecklistListHTML } from './coach-checklist-card.js?v=20261105-record-coach-checklist';
 import { planWorkoutDaysCelebration, readWorkoutDays, workoutDaysMessage } from '../../../shared/workoutDays.js?v=20261228-workout-days';
 import { state, db, firebaseInitialized, persistenceEnabled } from '../state.js';
@@ -638,29 +639,6 @@ function renderRecordsList(docs) {
                 // 이 종목의 고정 메모를 기록 카드 아래에도 표시 (수정 여부와 무관하게)
                 const pinnedMemo = (state.pinnedExercises || []).find(p => p.exercise === data.exercise);
 
-                let setsDisplay = '';
-                if (data.sets && Array.isArray(data.sets)) {
-                    setsDisplay = data.sets.map((set, idx) => {
-                        const normalized = normalizeSet(set);
-                        const intensityStr = normalized.intensity.unit === '맨몸'
-                            ? '맨몸'
-                            : normalized.intensity.unit === '자율'
-                            ? (normalized.intensity.value || '자율')
-                            : `${normalized.intensity.value}${normalized.intensity.unit}`;
-                        let repsStr = '';
-
-                        if (normalized.reps.unit === '초 x 회') {
-                            repsStr = `${normalized.reps.value}초 × ${normalized.reps.count || '?'}회`;
-                        } else {
-                            repsStr = `${normalized.reps.value}${normalized.reps.unit}`;
-                        }
-
-                        return `<div class="text-sm text-gray-600">${idx + 1}세트: ${escapeHTML(intensityStr)} × ${escapeHTML(repsStr)}</div>`;
-                    }).join('');
-                } else {
-                    setsDisplay = `<div class="text-sm text-gray-600">${escapeHTML(data.weight)}kg × ${escapeHTML(data.reps)}회 × ${escapeHTML(data.sets)}세트</div>`;
-                }
-
                 html += `
                     <div class="border-b border-gray-200 py-3 card-enter">
                         <div class="flex justify-between items-start mb-2">
@@ -669,7 +647,7 @@ function renderRecordsList(docs) {
                                     <span class="font-bold text-lg text-gray-800">${escapeHTML(data.exercise)}</span>
                                     ${data.pain ? '<span class="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">⚠️ 통증</span>' : ''}
                                 </div>
-                                ${setsDisplay}
+                                ${savedSetsHTML(data)}
                             </div>
                             <span class="text-xs text-gray-500">${time}</span>
                         </div>
