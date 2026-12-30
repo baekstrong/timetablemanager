@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { savedSetsHTML } from './saved-sets.js';
 
 const set = (value, reps, unit = 'kg', repsUnit = '회', count) => ({ intensity: { value: String(value), unit }, reps: { value: String(reps), unit: repsUnit, ...(count ? { count } : {}) } });
-const lines = data => [...savedSetsHTML(data).matchAll(/<div[^>]*>(.*?)<\/div>/g)].map(match => match[1]);
+const linesOf = html => [...html.matchAll(/<div class[^>]*>(.*?)<\/div>/g)].map(match => match[1]);
+const lines = data => linesOf(savedSetsHTML(data).split('<div hidden>')[0]);
 
 describe('저장된 세트 표시', () => {
     it('이어서 한 같은 세트를 한 줄로 묶는다', () => {
@@ -26,5 +27,13 @@ describe('저장된 세트 표시', () => {
         expect(lines({ sets: [{ weight: '10', reps: '10' }, { weight: 10, reps: 10 }] })).toEqual(['10kg 10회 2세트']);
         expect(lines({ weight: 40, reps: 5, sets: 3 })).toEqual(['40kg 5회 3세트']);
         expect(lines({})).toEqual([]);
+    });
+
+    it('묶인 세트가 있을 때만 자세히 보기로 세트별 표시를 펼친다', () => {
+        const html = savedSetsHTML({ sets: [set(10, 10), set(10, 10), set(8, 10)] });
+        expect(html).toContain('>자세히 보기</button>');
+        expect(linesOf(html.split('<div hidden>')[1])).toEqual(['1세트: 10kg × 10회', '2세트: 10kg × 10회', '3세트: 8kg × 10회']);
+        expect(savedSetsHTML({ sets: [set(10, 10), set(8, 10)] })).not.toContain('<button');
+        expect(savedSetsHTML({ weight: 40, reps: 5, sets: 3 })).not.toContain('<button');
     });
 });

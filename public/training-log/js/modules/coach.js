@@ -2,7 +2,7 @@ import { state, db, firebaseInitialized } from '../state.js';
 import { getKoreanInitial, getStudentColor, getStudentBadgeColor, getStudentTextColor, formatDate, debounce } from '../utils.js';
 
 const debouncedLoadAllRecords = debounce(loadAllRecords, 300);
-import { savedSetsHTML } from './saved-sets.js?v=20261230-set-groups';
+import { savedSetsHTML } from './saved-sets.js?v=20261230-set-detail';
 import { groupSessionsByDate, defaultSessionDate } from './session-logic.js';
 import { resolveClassSlot, previousSlot, rosterFor, slotHasEnded, weekdayDates, PERIODS } from './class-period.js';
 import { nextStage, stageHint } from './quick-nav-stage.js';
