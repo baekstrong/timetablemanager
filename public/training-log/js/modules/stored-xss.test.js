@@ -3,6 +3,7 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { escapeHTML } from './student-workspace-logic.js';
 import { normalizeSet, moveButtons } from './sets.js';
+import { savedSetsHTML } from './saved-sets.js';
 
 // 수강생은 본인 메모·기록에 아무 글자나 저장할 수 있다. 코치 화면이 그걸 코드로 실행하면 안 된다.
 // 실제 모듈의 렌더 함수를 실행하고 DOM/Firestore 경계만 모의한다. 운영 접근 없음.
@@ -59,7 +60,7 @@ describe('저장된 메모·기록이 코드로 실행되지 않는다', () => {
         let emit;
         const query = { where: () => query, orderBy: () => query, limit: () => query, onSnapshot: fn => { emit = fn; return () => {}; } };
         const h = load('./coach.js', { allRecordsList: list }, {
-            state: { selectedStudents: [EVIL], allStudents: [EVIL], recordsFilter: 'all' }, db: { collection: () => query }, normalizeSet,
+            state: { selectedStudents: [EVIL], allStudents: [EVIL], recordsFilter: 'all' }, db: { collection: () => query }, savedSetsHTML,
             getStudentColor: () => '#fff', getStudentBadgeColor: () => '#fff', getStudentTextColor: () => '#000', formatDate: () => '',
         });
         await h.run('loadAllRecords()');
