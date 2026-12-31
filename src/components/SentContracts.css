@@ -1,0 +1,8 @@
+.sent-contracts { margin: 0 0 12px; padding: 12px 16px; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--surface); color: var(--text); font-size: 14px; }
+.sent-contracts h2 { margin: 0 0 4px; font-size: 14px; font-weight: 700; color: var(--text); }
+.sent-contracts ul { margin: 0; padding: 0; list-style: none; }
+.sent-contracts li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0; }
+.sent-contracts-time { font-size: 12px; color: var(--text-secondary); }
+.sent-contracts-status { margin-left: auto; padding: 2px 8px; border: 1px solid; border-radius: var(--r-chip); font-size: 12px; font-weight: 700; }
+.sent-contracts-status.pending { background: #EDBC401A; border-color: #EDBC404D; color: #854F0B; }
+.sent-contracts-status.agreed { background: #31A5521A; border-color: #31A5524D; color: #1E7A38; }

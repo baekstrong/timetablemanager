@@ -135,7 +135,7 @@ export function createMemoryFirestore(initialDocuments = {}, onChange = () => {}
             doc: id => documentReference(`${path}/${id || `review-${++sequence}`}`),
             add: async data => { const reference = documentReference(`${path}/review-${++sequence}`); await reference.set(data); return reference; },
             get: async () => { log('query', path); return read(); },
-            onSnapshot: (next, error) => { log('listen', path); return listen(read, next, error); },
+            onSnapshot: (...args) => { log('listen', path); const [next, error] = typeof args[0] === 'function' ? args : args.slice(1); return listen(read, next, error); },
         };
     }
     const db = {

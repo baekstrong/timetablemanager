@@ -14,6 +14,7 @@ import * as OneRM from './modules/onerm.js?v=20261228-local-date';
 import * as StudentWorkspace from './modules/student-workspace.js?v=20261224-first-set';
 import * as WorkoutTimer from './modules/workout-timer.js?v=20261223-timer-memo-2';
 import { syncCoachRenewalPush, stopCoachRenewalPush } from './coachRenewalPush.js?v=20261016-renewal-today-only';
+import { syncContractNotice } from './contract-notice.js?v=20261231-contract-notice';
 
 // ============================================
 // Auto Save Logic (DOM Dependent)
@@ -197,6 +198,7 @@ window.render = async function () {
     if (!app) return;
 
     syncCoachRenewalPush();
+    syncContractNotice(db, state.isCoach ? null : state.currentUser);
     updateBottomNav();
     WorkoutTimer.unmountWorkoutTimer(); // 로그아웃·계정 전환 시 남은 타이머 화면 제거
 

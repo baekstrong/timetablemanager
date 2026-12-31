@@ -29,7 +29,7 @@ import CoachRenewalReminder from './features/today/CoachRenewalReminder';
 import { useStudentGrowth } from './hooks/useStudentGrowth';
 import { startVersionCheck } from './utils/versionCheck';
 import { createVisibleTask } from './utils/visibleTask';
-import { getPendingRegistrationCount, getActiveWaitlistRequests, getPendingContractForStudent, getLatestPostCreatedAt, getNewStudentRegistrations, isMonthlyStampDone } from './services/firebaseService';
+import { getPendingRegistrationCount, getActiveWaitlistRequests, getPendingContractForStudent, subscribePendingContract, getLatestPostCreatedAt, getNewStudentRegistrations, isMonthlyStampDone } from './services/firebaseService';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from './config/firebase';
 import './App.css';
@@ -174,12 +174,15 @@ function AppContent() {
     };
 
     const checkStudentNotificationsIfVisible = createVisibleTask(checkStudentNotifications);
+    // 계약서는 보내는 즉시 떠야 한다. 아래 주기 확인(15분·화면 복귀)은 실시간 연결이 끊겼을 때의 대비다.
+    const stopContract = subscribePendingContract(user.username, setPendingContract);
 
     checkStudentNotificationsIfVisible();
     const interval = setInterval(checkStudentNotificationsIfVisible, NOTIFICATION_POLL_INTERVAL);
     const onVisible = () => checkStudentNotificationsIfVisible();
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      stopContract();
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
     };
