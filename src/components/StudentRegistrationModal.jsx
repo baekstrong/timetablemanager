@@ -18,7 +18,8 @@ import { sendApprovalNotifications } from '../services/smsService';
 import { formatEntranceDate } from '../utils/dateUtils';
 import { defaultRegistrationSheet } from '../utils/registrationTargetSheet';
 import { nextClassDayAfter } from '../utils/registrationStartDate';
-import { REGISTRATION_MONTH_OPTIONS, previousRegistrationMonths, renewalMonthsFields, unusedHoldingStatus } from '../utils/renewalMonths';
+import { REGISTRATION_MONTH_OPTIONS, firstRenewalAmount, previousRegistrationMonths, renewalMonthsFields, unusedHoldingStatus } from '../utils/renewalMonths';
+import { stripContractChange } from '../utils/contractChange';
 import { db } from '../config/firebase';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { CONTRACT_VERSION } from '../data/contractTerms';
@@ -165,6 +166,9 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
     const [renewPrevEnd, setRenewPrevEnd] = useState('');
     // 재등록: 직전 등록 개월 수. null = 아직 안 불러옴, 0 = 불러왔지만 시트에서 알 수 없음
     const [renewPrevMonths, setRenewPrevMonths] = useState(null);
+    // 직전 등록이 신규면 결제금액을 기본 수강료 × 개월로 채운다. 코치가 금액을 직접 고치면 더는 바꾸지 않는다.
+    // 재등록끼리는 사람마다 할인이 달라 직전 금액을 그대로 쓴다(2026-12-31 사용자 결정).
+    const [autoFirstRenewalAmount, setAutoFirstRenewalAmount] = useState(false);
     const holidaysRef = useRef([]);
     holidaysRef.current = holidays;
 
@@ -353,11 +357,15 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
     }, [form.시작날짜, form.종료날짜, form['요일 및 시간'], holidays, absenceDates]);
 
     const handleChange = (field, value) => {
+        if (field === '결제금액') setAutoFirstRenewalAmount(false);
         setForm(prev => {
             const updated = { ...prev, [field]: value };
             // 등록개월수 변경 시 홀딩 사용여부 자동 설정 (재등록 모드에서만)
             if (field === '등록개월수' && registrationType === 'renew') {
                 updated['홀딩 사용여부'] = unusedHoldingStatus(value);
+            }
+            if (autoFirstRenewalAmount && registrationType === 'renew' && ['등록개월수', '주횟수'].includes(field)) {
+                updated.결제금액 = firstRenewalAmount(updated.주횟수, updated.등록개월수) ?? updated.결제금액;
             }
             return updated;
         });
@@ -398,6 +406,9 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                 setRenewPrevEnd(prevEndDate ? formatDateInput(prevEndDate) : '');
                 const prevMonths = previousRegistrationMonths(getStudentField(result.student, '홀딩 사용여부'));
                 setRenewPrevMonths(prevMonths ?? 0);
+                const weeklyFrequency = result.student['주횟수'] || getStudentField(result.student, '주횟수') || '';
+                const isFirstRenewal = String(getStudentField(result.student, '신규/재등록') || '').trim() === '신규';
+                setAutoFirstRenewalAmount(isFirstRenewal);
                 if (prevEndDate && scheduleStr) {
                     const nextDay = nextClassDayAfter(prevEndDate, scheduleStr, (d) => !!getHolidayName(d, holidays));
                     if (nextDay) autoStartDate = formatDateInput(nextDay);
@@ -405,20 +416,21 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
 
                 setForm(prev => ({
                     ...prev,
-                    주횟수: result.student['주횟수'] || getStudentField(result.student, '주횟수') || '',
+                    주횟수: weeklyFrequency,
                     '요일 및 시간': scheduleStr,
-                    특이사항: result.student['특이사항'] || getStudentField(result.student, '특이사항') || '',
+                    특이사항: stripContractChange(getStudentField(result.student, '특이사항')),
                     핸드폰: getStudentField(result.student, '핸드폰') || '',
                     성별: getStudentField(result.student, '성별') || '',
                     직업: getStudentField(result.student, '직업') || '',
                     ...renewalMonthsFields(prevMonths),
-                    결제금액: getStudentField(result.student, '결제금액') || '',
+                    결제금액: (isFirstRenewal && firstRenewalAmount(weeklyFrequency, prevMonths)) || getStudentField(result.student, '결제금액') || '',
                     시작날짜: autoStartDate,
                 }));
                 alert(`${result.foundSheetName}에서 정보를 불러왔습니다.\n${prevMonths ? `직전 등록: ${prevMonths}개월` : '직전 등록 개월 수를 알 수 없습니다. 등록개월수를 직접 선택해주세요.'}`);
             } else {
                 setRenewPrevEnd('');
                 setRenewPrevMonths(null);
+                setAutoFirstRenewalAmount(false);
                 setForm(prev => ({ ...prev, ...renewalMonthsFields(1) }));
                 alert('수강생을 찾을 수 없습니다.');
             }
@@ -1011,6 +1023,9 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                             onChange={(e) => handleChange('결제금액', e.target.value)}
                             placeholder="예: 300000"
                         />
+                        {registrationType === 'renew' && autoFirstRenewalAmount && form.결제금액 === firstRenewalAmount(form.주횟수, form.등록개월수) && (
+                            <div className="reg-startcal-hint">신규의 첫 재등록이라 기본 수강료 × {form.등록개월수}개월로 채웠어요 (입학비 제외)</div>
+                        )}
                     </div>
                     <div className="reg-field-group">
                         <label>결제유무</label>
