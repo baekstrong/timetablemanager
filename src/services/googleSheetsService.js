@@ -2364,7 +2364,14 @@ async function adjustNextRegistration(sheetName, rows, headers, nextRowIndex, cu
   }
 
   // 다음 등록의 새 종료일 계산
-  const newNextEnd = calculateEndDate(newNextStart, nextTotalSessions, nextScheduleStr, null, firebaseHolidays);
+  // 다음 등록에 이미 있는 홀딩·합의결석도 건너뛴다. 빼먹으면 밀면서 그 연장분이 사라진다.
+  const nextSkipRanges = absenceRangesFromNotes(getStudentField(nextData, '특이사항'));
+  const nextHoldStart = parseSheetDate(getStudentField(nextData, '홀딩 시작일'));
+  const nextHoldEnd = parseSheetDate(getStudentField(nextData, '홀딩 종료일'));
+  if (nextHoldingStatus.isCurrentlyUsed && nextHoldStart && nextHoldEnd) {
+    nextSkipRanges.push({ start: nextHoldStart, end: nextHoldEnd });
+  }
+  const newNextEnd = calculateEndDate(newNextStart, nextTotalSessions, nextScheduleStr, nextSkipRanges, firebaseHolidays);
 
   if (!newNextEnd) {
     console.warn('⚠️ 다음 등록 종료일 계산 실패');
@@ -2432,6 +2439,12 @@ async function collectNextRegistrationUpdates(found, newEndDate, firebaseHoliday
     console.warn('⚠️ 다음 등록 자동 조정 실패 (본 처리는 정상 진행):', e);
     return { updates: [], sheetName: null };
   }
+}
+
+/** findStudentInSheets가 찾은 다음 등록의 시작일. 다음 등록이 없거나 시작일을 못 읽으면 무한대(비교하면 항상 뒤). */
+function nextRegistrationStart({ nextRegistrationIndex, nextRows, nextHeaders, rows, headers }) {
+  const row = nextRegistrationIndex >= 0 ? (nextRows || rows)[nextRegistrationIndex] : null;
+  return (row && parseSheetDate(getStudentField(buildStudentObject(nextHeaders || headers, row), '시작날짜'))) || Infinity;
 }
 
 /** collectNextRegistrationUpdates 결과의 하이라이트를 던진다(기다리지 않음). */
@@ -2684,8 +2697,10 @@ export const cancelHoldingInSheets = async (studentName, remainingHoldings = [],
     // delta(-N)로 못 줄임 → 시간표 중간 변경 등록은 취소 시 baseline이 어긋날 수 있음.
     // 취소된 홀딩 dates를 파라미터로 받아 shiftEndDateBySessions(-N)로 바꾸면 통일됨(별도 작업).
     const contractBase = contractCalculationBase(student, getStudentField);
+    // 처음부터 다시 세므로 코치가 결석 처리해 늘려 준 날(특이사항)도 함께 건너뛰어야 그 연장이 남는다.
     const newEndDate = calculateEndDate(contractBase ? parseSheetDate(contractBase.from) : membershipStartDate,
-      totalSessions - (contractBase?.consumed || 0) - (contractBase?.reserved || 0), scheduleStr, holdingRanges, firebaseHolidays, countedHolidayDates);
+      totalSessions - (contractBase?.consumed || 0) - (contractBase?.reserved || 0), scheduleStr,
+      [...holdingRanges, ...absenceRangesFromNotes(getStudentField(student, '특이사항'))], firebaseHolidays, countedHolidayDates);
     if (newEndDate) {
       newEndDateStr = formatDateToYYMMDD(newEndDate);
     }
@@ -2810,8 +2825,8 @@ export const clearStudentScheduleAllSheets = async (studentName) => {
 export const processStudentAbsence = async (studentName, absenceDates, firebaseHolidays = [], countedHolidayDates = []) => {
   console.log(`🔄 결석 처리 시작: ${studentName}, 날짜: ${absenceDates.join(', ')}`);
 
-  const { foundSheetName, rows, headers, studentIndex } =
-    await findStudentInSheets(studentName);
+  const found = await findStudentInSheets(studentName);
+  const { foundSheetName, rows, headers, studentIndex } = found;
 
   const notesCol = findColumnIndex(headers, '특이사항');
   const endDateCol = findColumnIndex(headers, '종료날짜');
@@ -2920,9 +2935,14 @@ export const processStudentAbsence = async (studentName, absenceDates, firebaseH
     values: [[newEndDateStr]]
   });
 
-  await batchUpdateSheet(updates);
+  // 늘어난 종료일이 미리 등록과 겹칠 때만 다음 등록을 민다. 겹치지 않으면 일부러 띄운 시작일을 당기지 않게 그대로 둔다.
+  const nextReg = nextRegistrationStart(found) <= newEndDate
+    ? await collectNextRegistrationUpdates(found, newEndDate, firebaseHolidays)
+    : { updates: [], sheetName: null };
+  await batchUpdateSheet([...updates, ...nextReg.updates]);
 
   highlightAsync(updates.map(u => u.range.split('!')[1]), foundSheetName);
+  highlightNextRegistration(nextReg);
 
   console.log(`✅ 결석 처리 완료: ${studentName}, 특이사항="${newNotes}", 새 종료일=${newEndDateStr}`);
   return { success: true, newEndDate: newEndDateStr, notesText: newNotes, validAbsenceCount: validAbsenceDates.length };
@@ -3133,7 +3153,7 @@ export const processHolidayMakeupEndDate = async (studentName, countedHolidayDat
     contractBase ? parseSheetDate(contractBase.from) : membershipStartDate,
     totalSessions - (contractBase?.consumed || 0) - (contractBase?.reserved || 0),
     scheduleStr,
-    holdingRanges,
+    [...holdingRanges, ...absenceRangesFromNotes(getStudentField(studentData, '특이사항'))],
     firebaseHolidays,
     contractBase ? validHolidayDates.filter(d => d >= contractBase.from) : validHolidayDates
   );
