@@ -121,6 +121,8 @@ npm run lint       # ESLint (eslint .)
 npm run test       # Vitest 단위 테스트 (vitest run)
 # 앱을 처음 켤 때와 시간표·훈련일지로 이동할 때 단계별 시간(가짜 서버·에뮬레이터, 운영 접속 없음). 결과: docs/startup-measurement-2026-12-25.md
 npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-strength "node scripts/measure-startup.mjs"
+# 종료일이 결석·홀딩을 덜 반영했거나 다음 등록과 겹치는 수강생 찾기(읽기 전용, 운영 열쇠가 있는 맥에서만. 실명이 나오므로 결과를 파일·커밋·Actions에 남기지 않는다)
+node scripts/check-end-dates.mjs
 # 안 쓰는 파일·패키지·함수 찾기(설정: knip.json). 목표: docs/improvement-goals.md 목표 6
 npx --yes knip@5 --include files,dependencies,exports
 # 작은 폰(320px)·큰 글자에서 넘침·작은 글자·흐린 글자 수 세기(예시 데이터 화면, 운영 접속 없음). 목표: docs/improvement-goals.md 목표 5
