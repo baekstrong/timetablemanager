@@ -1,11 +1,11 @@
 import { db } from '../config/firebase';
 import {
-    collection, doc, documentId, getDocsFromServer, getDocFromServer,
-    query, where, setDoc, serverTimestamp, runTransaction,
+    collection, doc, documentId, getDocsFromServer,
+    query, where, setDoc, serverTimestamp,
 } from 'firebase/firestore';
 import {
     koreanDate, isRecruitmentMonth, shiftMonth, monthEntrances, isEntranceAvailable,
-    normalizeInquiryPhone, isInquiryPhone, validateRecruitmentSubmission, assertRegularSlots, RECRUITMENT_STATUSES,
+    normalizeInquiryPhone, isInquiryPhone, RECRUITMENT_STATUSES,
 } from '../utils/recruitment';
 
 function requireDb() {
@@ -20,7 +20,7 @@ export async function getRecruitmentMonths({ includePast = false } = {}) {
         ...(!includePast ? [where(documentId(), '>=', current)] : []), where(documentId(), '<=', shiftMonth(current, 12)))));
 }
 
-export async function getRecruitmentOverview() {
+async function getRecruitmentOverview() {
     requireDb();
     const [configs, entrances] = await Promise.all([
         getRecruitmentMonths(),
@@ -48,37 +48,4 @@ export async function saveRecruitmentMonth(month, data) {
         month, status: data.status, inquiryPhone: phone, notice: String(data.notice || '').trim(),
         updatedAt: serverTimestamp(),
     });
-}
-
-export async function assertRecruitmentOpen(month) {
-    requireDb();
-    if (!isRecruitmentMonth(month)) throw new Error('모집월을 다시 선택해주세요.');
-    const snapshot = await getDocFromServer(doc(db, 'recruitmentMonths', month));
-    const config = snapshot.exists() ? snapshot.data() : null;
-    if (config?.status !== 'open' || config.month !== month || month < koreanDate().slice(0, 7)) {
-        throw new Error('선택한 월은 지금 신청할 수 없습니다. 모집 안내를 다시 확인해주세요.');
-    }
-    return config;
-}
-
-// 모집 상태와 입학반을 같은 서버 트랜잭션에서 읽는다. 작성 중 마감/날짜 변경도 생성 전에 거부한다.
-export async function submitRecruitmentRegistration(data, status = 'pending') {
-    requireDb();
-    if (!isRecruitmentMonth(data.recruitmentMonth) || !['pending', 'waitlist'].includes(status)) {
-        throw new Error('모집월과 신청 내용을 다시 확인해주세요.');
-    }
-    const registrationRef = doc(collection(db, 'newStudentRegistrations'));
-    await runTransaction(db, async transaction => {
-        const config = await transaction.get(doc(db, 'recruitmentMonths', data.recruitmentMonth));
-        const entrance = data.entranceClassId
-            ? await transaction.get(doc(db, 'entranceClasses', data.entranceClassId)) : null;
-        validateRecruitmentSubmission(config.exists() ? config.data() : null, data,
-            entrance?.exists() ? entrance.data() : null);
-        if (status === 'pending') assertRegularSlots(data.requestedSlots, data.weeklyFrequency);
-        transaction.set(registrationRef, {
-            ...data, status, isWaitlist: status === 'waitlist', coachSeen: false, questionSeen: false,
-            createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-        });
-    });
-    return { success: true, id: registrationRef.id };
 }

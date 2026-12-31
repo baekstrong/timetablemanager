@@ -12,7 +12,6 @@ const HolidayManager = lazy(() => import('./components/HolidayManager'));
 import StudentInfo from './components/StudentInfo';
 const StudentManager = lazy(() => import('./components/StudentManager'));
 import GoogleSheetsTest from './components/GoogleSheetsTest';
-import NewStudentRegistration from './components/NewStudentRegistration';
 const CoachNewStudents = lazy(() => import('./components/CoachNewStudents'));
 import ContractView from './components/ContractView';
 // recharts(gzip 기준 번들의 ~30%)를 쓰는 화면만 lazy 분리 — 초기 번들에서 제외
@@ -545,10 +544,9 @@ function AppContent() {
 }
 
 function App() {
-  const registrationMode = new URLSearchParams(window.location.search).get('register') === 'true';
   return (
     <GoogleSheetsProvider>
-      {registrationMode ? <NewStudentRegistration /> : <AppContent />}
+      <AppContent />
     </GoogleSheetsProvider>
   );
 }

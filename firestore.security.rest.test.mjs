@@ -74,6 +74,30 @@ describe('신규 주4회 차단과 비공개 상담 접수', () => {
         expect((await createConsultation('invalid-consultation', change)).status).toBe(403);
     });
 });
+// 신청 화면(src/registration/publicApi.js)이 응답을 못 받고 같은 번호로 다시 보낼 때 두 건이 되지 않는지, 이미 저장됐는지 알아낼 수 있는지
+describe('신규 신청 재전송', () => {
+    const name = id => `projects/${project}/databases/(default)/documents/newStudentRegistrations/${id}`;
+    const times = ['createdAt', 'updatedAt'].map(fieldPath => ({ fieldPath, setToServerValue: 'REQUEST_TIME' }));
+    const commit = write => fetch(`${root}:commit`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ writes: [write] }) });
+    const create = (id, changes = {}) => commit({ update: { name: name(id), fields: fieldsOf({ name: '로컬검증', phone: '010-0000-0000', weeklyFrequency: 2, recruitmentMonth: '2099-11', status: 'pending', entranceInquiry: '', entranceClassId: 'test-open', entranceDate: '2099-11-07', ...changes }) }, updateTransforms: times, currentDocument: { exists: false } });
+    const exists = id => commit({ update: { name: name(id), fields: {} }, updateMask: { fieldPaths: [] }, updateTransforms: times.slice(1), currentDocument: { exists: true } });
+    it('두 번째는 거부되고, 저장 여부 확인은 내용을 바꾸지 않는다', async () => {
+        await request('coach', 'DELETE', 'newStudentRegistrations/resend');
+        expect((await exists('resend')).ok).toBe(false);
+        expect((await create('resend')).status).toBe(200);
+        expect([403, 409]).toContain((await create('resend', { name: '바뀐이름' })).status);
+        expect((await exists('resend')).status).toBe(200);
+        const saved = await (await request('coach', 'GET', 'newStudentRegistrations/resend')).json();
+        expect(saved.fields.name.stringValue).toBe('로컬검증');
+        expect(saved.fields.createdAt.timestampValue).toBeTruthy();
+        const log = await commit({ update: { name: name('resend'), fields: fieldsOf({ smsLog: { reception: { status: 'sent', at: 1 } } }) }, updateMask: { fieldPaths: ['smsLog.reception'] }, updateTransforms: times.slice(1), currentDocument: { exists: true } });
+        expect(log.status).toBe(200);
+        await request('coach', 'DELETE', 'newStudentRegistrations/resend');
+    });
+    it.each([{ recruitmentMonth: '2099-10' }, { entranceDate: '2099-11-08' }, { entranceClassId: 'none' }])('마감·바뀐 입학반은 저장 순간에 거부한다: %j', async changes => {
+        expect((await create('refused', changes)).status).toBe(403);
+    });
+});
 describe('운영 설정은 코치만 변경', () => {
     it.each([...publicSettings, ...protectedSettings])('%s: 학생 조회 허용, 생성/수정/삭제 거부', async name => {
         expect((await request('student', 'GET', `${name}/rest-policy`)).status).toBe(200);

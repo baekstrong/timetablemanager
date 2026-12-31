@@ -1,25 +1,24 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { BLOCKED_SUBMIT_MESSAGE, isPermissionDenied } from '../utils/registrationBlocklist';
-import { getDisabledClasses, updateNewStudentRegistration, getFAQs } from '../services/firebaseService';
-import { getPublicSlotOccupancy } from '../services/googleSheetsService';
-import { getRecruitmentOverview, submitRecruitmentRegistration } from '../services/recruitmentService';
+import { getOverview, getSchedule, getFAQs, newDocumentId, submitRegistration, sendReceivedNotice } from '../registration/publicApi';
 import { monthLabel, monthEntrances, isEntranceAvailable } from '../utils/recruitment';
 import RegistrationMonthPicker from './RegistrationMonthPicker';
 import ConsultationRequestForm from './ConsultationRequestForm';
 import useKoreanMonth from '../hooks/useKoreanMonth';
-import { requestRegistrationReceivedSMS } from '../services/smsService';
 import { formatEntranceDate, calculateStartEndDates } from '../utils/dateUtils';
 import { PERIODS, DAYS, MAX_CAPACITY, PRICING, ENTRANCE_FEE } from '../data/mockData';
 import './NewStudentRegistration.css';
 
 const STEP_NAMES = ['일정', '정보', '입학반', '결제', '상담', '확인'];
 
-export const RegistrationWizard = ({ recruitmentMonth, onChangeMonth }) => {
+const RegistrationWizard = ({ recruitmentMonth, initialOverview, onChangeMonth }) => {
     const [step, setStep] = useState(0);
     const [consultationOnly, setConsultationOnly] = useState(false);
     const [consultationSubmitted, setConsultationSubmitted] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState(false);
+    const [noticeState, setNoticeState] = useState('');
+    const registrationId = useRef(null);
 
     // Step 1: 개인정보
     const [name, setName] = useState('');
@@ -49,18 +48,16 @@ export const RegistrationWizard = ({ recruitmentMonth, onChangeMonth }) => {
     // 둘 다 로드돼야 그리드가 정확 — 그 전엔 기본값(7석) 목업 대신 '로딩중' 표시.
     useEffect(() => {
         let active = true;
-        Promise.all([
-            getPublicSlotOccupancy().then(setSlotOccupancy),
-            getDisabledClasses().then(setDisabledClasses),
-        ]).then(() => { if (active) setScheduleReady(true); })
-            .catch(() => { if (active) setScheduleError('시간표 정보를 확인할 수 없습니다. 잠시 후 다시 신청해주세요.'); });
+        getSchedule().then(({ occupancy, disabled }) => {
+            if (!active) return;
+            setSlotOccupancy(occupancy); setDisabledClasses(disabled); setScheduleReady(true);
+        }).catch(() => { if (active) setScheduleError('시간표 정보를 확인할 수 없습니다. 잠시 후 다시 신청해주세요.'); });
         return () => { active = false; };
     }, []);
 
     // Step 4: 입학반
-    const [entranceClasses, setEntranceClasses] = useState([]);
+    const [entranceClasses, setEntranceClasses] = useState(() => monthEntrances(initialOverview.entrances, recruitmentMonth));
     const [entranceError, setEntranceError] = useState('');
-    const [entranceLoading, setEntranceLoading] = useState(false);
     const [selectedEntrance, setSelectedEntrance] = useState(null);
     const [showEntranceExplain, setShowEntranceExplain] = useState(true);
 
@@ -78,25 +75,22 @@ export const RegistrationWizard = ({ recruitmentMonth, onChangeMonth }) => {
     // 대기(만석) 모드
     const [isWaitlistMode, setIsWaitlistMode] = useState(false);
 
-    // Load entrance classes when reaching 입학반 step (step 2, 날짜가 지난 입학반 제외)
+    // 첫 화면에서 받은 입학반을 바로 보여주고, 입학반 단계부터는 단계마다 뒤에서 최신 상태로 바꾼다.
+    // 확인에 실패해도 신청을 막지 않는다 — 저장 순간에 서버가 모집월·입학반을 다시 검사한다.
     useEffect(() => {
+        if (step < 2) return undefined;
         let active = true;
-        if (step >= 2) {
-            setEntranceLoading(true); setEntranceError('');
-            getRecruitmentOverview().then(({ entrances }) => {
-                if (active) setEntranceClasses(monthEntrances(entrances, recruitmentMonth));
-            }).catch(() => { if (active) setEntranceError('입학반 일정을 불러오지 못했습니다. 이전 단계로 돌아가 다시 확인해주세요.'); })
-                .finally(() => { if (active) setEntranceLoading(false); });
-        }
+        getOverview().then(({ configs, entrances }) => {
+            if (!active) return;
+            const open = configs.find(config => config.id === recruitmentMonth)?.status === 'open';
+            setEntranceError(open ? '' : '선택한 월의 신규 모집이 마감되었습니다. 모집월을 다시 선택해주세요.');
+            setEntranceClasses(monthEntrances(entrances, recruitmentMonth));
+        }).catch(() => {});
         return () => { active = false; };
     }, [step, recruitmentMonth]);
 
-    // Load FAQs when reaching 확인 step (step 5)
-    useEffect(() => {
-        if (step >= 5) {
-            getFAQs(true).then(setFaqs).catch(() => {});
-        }
-    }, [step]);
+    // 확인 단계에서 기다리지 않도록 미리 받는다
+    useEffect(() => { getFAQs().then(setFaqs).catch(() => {}); }, []);
 
     // 만석인 셀 수 계산 (자율 교시 제외)
     const fullSlotCount = useMemo(() => {
@@ -144,14 +138,15 @@ export const RegistrationWizard = ({ recruitmentMonth, onChangeMonth }) => {
     const entranceCost = ENTRANCE_FEE;
     const totalCost = baseCost + entranceCost;
 
+    const entranceReady = !entranceError && isEntranceAvailable(entranceClasses.find(ec => ec.id === selectedEntrance));
     const canProceed = () => {
         switch (step) {
             case 0: return scheduleReady && !scheduleError && (consultationOnly ? weeklyFrequency === 4 : [2, 3].includes(weeklyFrequency)) && (isWaitlistMode ? selectedSlots.length >= weeklyFrequency : selectedSlots.length === weeklyFrequency);
             case 1: return name.trim() && phone1.trim() && phone2.trim() && phone3.trim() && gender && exerciseExperience.trim();
-            case 2: return !entranceLoading && !entranceError && (isEntranceAvailable(entranceClasses.find(ec => ec.id === selectedEntrance)));
-            case 3: return paymentMethod !== '';
-            case 4: return true;
-            case 5: return true;
+            case 2: return entranceReady;
+            case 3: return entranceReady && paymentMethod !== '';
+            case 4: return entranceReady;
+            case 5: return entranceReady;
             default: return false;
         }
     };
@@ -190,32 +185,16 @@ export const RegistrationWizard = ({ recruitmentMonth, onChangeMonth }) => {
                 question: question.trim()
             };
 
-            const created = await submitRecruitmentRegistration(data, isWaitlistMode ? 'waitlist' : 'pending');
-            const regId = created?.id;
+            // 번호를 미리 정해 두고 다시 눌러도 같은 번호로 보낸다 — 응답이 끊겨도 신청이 두 건이 되지 않는다.
+            registrationId.current ||= newDocumentId();
+            await submitRegistration(data, isWaitlistMode ? 'waitlist' : 'pending', registrationId.current);
+            setSubmitted(true); // 서버에 저장된 것을 확인한 뒤
 
-            // 안내 문자 발송 (수강생 SMS 1 + 코치 SMS 1)
-            // 실패해도 등록에 영향을 주지 않음
-            try {
-                if (!regId) throw new Error('신청서 번호 없음');
-                // 문구·수신번호는 서버가 신청서에서 만든다(2026-11-04)
-                const smsResults = await requestRegistrationReceivedSMS(regId);
-                await updateNewStudentRegistration(regId, {
-                    'smsLog.reception': {
-                        status: smsResults.studentSMS ? 'sent' : 'failed',
-                        at: Date.now(),
-                    },
-                });
-                if (!smsResults.studentSMS || !smsResults.coachSMS) {
-                    const failed = [];
-                    if (!smsResults.studentSMS) failed.push('수강생');
-                    if (!smsResults.coachSMS) failed.push('코치');
-                    console.warn(`안내 문자 발송 실패: ${failed.join(', ')}`);
-                }
-            } catch (smsError) {
-                console.error('안내 문자 발송 중 오류:', smsError);
-            }
-
-            setSubmitted(true);
+            // 안내 문자(신청자+코치)는 뒤에서 보낸다. 실패해도 신청은 그대로다.
+            setNoticeState('sending');
+            sendReceivedNotice(registrationId.current)
+                .then(sent => setNoticeState(sent ? 'sent' : 'failed'))
+                .catch(error => { console.error('안내 문자 요청 실패:', error); setNoticeState('failed'); });
         } catch (error) {
             alert(isPermissionDenied(error) ? BLOCKED_SUBMIT_MESSAGE : '등록에 실패했습니다: ' + error.message);
         } finally {
@@ -240,6 +219,11 @@ export const RegistrationWizard = ({ recruitmentMonth, onChangeMonth }) => {
                         <p className="reg-success-info">
                             아이디: <strong>{name}</strong>
                         </p>
+                        {noticeState && <p className="reg-success-info" role="status">{{
+                            sending: '접수 안내 문자를 보내고 있습니다.',
+                            sent: '접수 안내 문자를 보냈습니다.',
+                            failed: '신청은 접수되었지만 안내 문자를 보내지 못했습니다.',
+                        }[noticeState]}</p>}
                     </div>
                 </div>
             </div>
@@ -266,6 +250,8 @@ export const RegistrationWizard = ({ recruitmentMonth, onChangeMonth }) => {
 
                 {/* Step Content */}
                 <div className="reg-body">
+                    {step >= 2 && entranceError && <p className="recruitment-error" role="alert">{entranceError}</p>}
+                    {step > 2 && !entranceError && !entranceReady && <p className="recruitment-error" role="alert">선택한 입학반이 변경되었거나 마감되었습니다. 이전 단계로 돌아가 입학반을 다시 선택해주세요.</p>}
                     {scheduleError && step === 0 && <p className="recruitment-error" role="alert">{scheduleError}</p>}
                     {/* 렌더 순서 2단계: 개인정보 (소스는 일정 블록보다 위) */}
                     {consultationOnly && <div hidden={step !== 1}><ConsultationRequestForm recruitmentMonth={recruitmentMonth}
@@ -599,8 +585,6 @@ export const RegistrationWizard = ({ recruitmentMonth, onChangeMonth }) => {
                     {step === 2 && (
                         <div className="reg-step-content">
                             <p className="reg-description">{monthLabel(recruitmentMonth)} 입학반 일정을 선택하세요</p>
-                            {entranceLoading && <p role="status">입학반 일정을 확인중입니다.</p>}
-                            {entranceError && <p className="recruitment-error" role="alert">{entranceError}</p>}
 
                             {/* 입학반 설명 토글 */}
                             <div className="reg-entrance-explain-toggle" onClick={() => setShowEntranceExplain(v => !v)}>
@@ -883,7 +867,7 @@ export const RegistrationWizard = ({ recruitmentMonth, onChangeMonth }) => {
                     ) : (
                         <button
                             className="reg-btn reg-btn-submit"
-                            disabled={submitting}
+                            disabled={submitting || !canProceed()}
                             onClick={handleSubmit}
                         >
                             {submitting ? '등록 중...' : isWaitlistMode ? '대기 신청하기' : '등록하기'}
@@ -897,7 +881,8 @@ export const RegistrationWizard = ({ recruitmentMonth, onChangeMonth }) => {
 
 export default function NewStudentRegistration() {
     const current = useKoreanMonth();
-    const [month, setMonth] = useState(null);
-    return month && month >= current ? <RegistrationWizard key={month} recruitmentMonth={month} onChangeMonth={() => setMonth(null)} />
-        : <RegistrationMonthPicker onStart={setMonth} />;
+    const [started, setStarted] = useState(null);
+    return started && started.month >= current
+        ? <RegistrationWizard key={started.month} recruitmentMonth={started.month} initialOverview={started.overview} onChangeMonth={() => setStarted(null)} />
+        : <RegistrationMonthPicker onStart={(month, overview) => setStarted({ month, overview })} />;
 }

@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
+    "src/registration/main.jsx",
     "src/preview/{*main.{js,jsx},TodayPreview.jsx}",
     "public/sw.js",
     "public/training-log/js/main.js",

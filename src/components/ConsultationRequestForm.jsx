@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { submitConsultation, validateConsultation } from '../services/consultationService';
+import { submitConsultation, newDocumentId } from '../registration/publicApi';
+import { validateConsultation } from '../utils/consultationRequest';
 import { BLOCKED_SUBMIT_MESSAGE, isPermissionDenied } from '../utils/registrationBlocklist';
 
 export default function ConsultationRequestForm({ recruitmentMonth, requestedSlots, scheduleString, onBack, onSubmitted, onBusyChange }) {
@@ -19,7 +20,7 @@ export default function ConsultationRequestForm({ recruitmentMonth, requestedSlo
         if (busy.current || !valid) return;
         busy.current = true;
         setSubmitting(true); onBusyChange?.(true); setError('');
-        requestId.current ||= crypto.randomUUID();
+        requestId.current ||= newDocumentId();
         try {
             await submitConsultation(data, requestId.current);
             onSubmitted();
