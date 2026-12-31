@@ -639,6 +639,8 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - **수강생 결석 신청**(`HoldingManager` → `createAbsenceRequest`): Firestore `absenceRequests`만 만든다. 시간표에 결석으로 보이고 자리가 비지만 **시트·종료일은 바뀌지 않는다(그 수업은 소진)**. 종료일을 늘리려면 홀딩을 써야 한다(2026-10-30 사용자 확인).
 - **코치 '결석 처리'**(`StudentManager`): E열(특이사항)에 `"26.2.10 결석"` 형식으로 추가하고 종료일을 결석 횟수만큼 연장한다 — 코치 재량 경로.
 - 데드라인: 수업 시작 **10분** 전
+- **결석 처리로 늘어난 수업은 뒤이은 재계산에서도 지킨다 (2026-12-31)**: 홀딩 취소(`cancelHoldingInSheets`)와 휴일 보강(`processHolidayMakeupEndDate`)은 시작일부터 다시 세므로 특이사항의 결석(`absenceRangesFromNotes`)을 함께 건너뛰어야 한다. 예전엔 빠져서 1회가 사라졌다. 다음 등록을 미는 `adjustNextRegistration`도 그 등록의 홀딩·결석을 건너뛴다. 종료일을 시작일부터 다시 세는 코드를 새로 만들면 같은 범위를 넣을 것.
+- 코치 결석 처리는 늘어난 종료일이 미리 등록 시작일과 **겹칠 때만** 다음 등록을 같은 요청으로 민다. 겹치지 않으면 일부러 띄운 시작일을 당기지 않는다. 회귀 `endDateOverlaps.test.js`.
 
 ### 보강 시스템
 
