@@ -1153,6 +1153,37 @@ export const getPendingContractForStudent = async (studentName) => {
     });
 };
 
+// 수강생: 본인 대기 계약서를 실시간으로 받는다. 코치가 보내면 앱을 다시 켜지 않아도 바로 뜬다.
+// 캐시만 보고 낸 결과(오프라인·재연결 직후)는 믿지 않는다 — 이미 동의한 계약서가 다시 뜨거나 도착한 것이 사라진다.
+export const subscribePendingContract = (studentName, onChange) => {
+    if (!db || !studentName) return () => {};
+    const q = query(collection(db, 'renewalContracts'),
+        where('studentName', '==', studentName), where('status', '==', 'pending'));
+    return onSnapshot(q, { includeMetadataChanges: true }, snapshot => {
+        if (snapshot.metadata.fromCache) return;
+        const first = snapshot.docs[0];
+        onChange(first ? { id: first.id, ...first.data() } : null);
+    }, error => console.warn('계약서 실시간 확인 실패(주기 확인으로 계속):', error));
+};
+
+// 코치: 동의 대기 전부 + 최근 7일에 보낸 계약서. 표시할 것은 sentContractRows가 고른다.
+export const subscribeSentContracts = (onChange, onError) => {
+    if (!db) return () => {};
+    const contracts = collection(db, 'renewalContracts');
+    const weekAgo = Timestamp.fromMillis(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const results = [null, null];
+    const listen = (index, q) => onSnapshot(q, snapshot => {
+        results[index] = snapshot.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+        // 최근 목록을 뒤에 둬서, 같은 문서면 상태가 바뀐 쪽이 남는다.
+        if (results.every(Boolean)) onChange(dedupeDocsById([...results[0], ...results[1]]));
+    }, onError);
+    const stops = [
+        listen(0, query(contracts, where('status', '==', 'pending'))),
+        listen(1, query(contracts, where('createdAt', '>=', weekAgo))),
+    ];
+    return () => stops.forEach(stop => stop());
+};
+
 export const getContractHistory = async (studentName) => {
     return safeRead([], async () => {
         const contracts = await queryDocs('renewalContracts',
