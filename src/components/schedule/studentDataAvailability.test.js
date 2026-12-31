@@ -51,9 +51,9 @@ const elements = node => Array.isArray(node) ? node.flatMap(elements)
 const textOf = node => Array.isArray(node) ? node.map(textOf).join('')
     : React.isValidElement(node) ? textOf(node.props.children) : typeof node === 'string' ? node : '';
 const serviceNames = ['getActiveMakeupRequests', 'getWeekMakeupRequests', 'createMakeupRequest', 'cancelMakeupRequest', 'changeMakeupRequest', 'completeMakeupRequest', 'getHolidays', 'createMakeupWaitlist', 'getActiveMakeupWaitlists', 'updateMakeupWaitlistStatus', 'acceptMakeupWaitlist', 'declineMakeupWaitlist', 'onSeatFreed', 'processHolidayMakeupEndDate'];
-const renderStudent = ({ waiting = false, respondingWaitlist = null, history = [], changing = null, ...overrides } = {}) => {
+const renderStudent = ({ waiting = false, respondingWaitlist = null, history = [], changing = null, converting = null, ...overrides } = {}) => {
     harness.cursor = 0;
-    harness.states = [new Date(), 'all', 0, 'loaded', 'confirm', target, waiting, false, target, original, history, false, changing, [], false, target, original, respondingWaitlist, false];
+    harness.states = [new Date(), 'all', 0, 'loaded', 'confirm', target, waiting, false, target, original, history, false, changing, [], false, target, original, respondingWaitlist, false, null, converting];
     const services = Object.fromEntries(serviceNames.map(name => [name, vi.fn().mockResolvedValue(name === 'processHolidayMakeupEndDate' ? { updated: false } : [])]));
     const props = {
         user, studentData: student, weekDates, weekAbsences: [], weekWaitlist: [],
@@ -368,5 +368,31 @@ describe('확인창을 연 뒤 발생한 조회 실패', () => {
         await slot.props.onClick();
         await vi.waitFor(() => { if (allowed) expect(services.changeMakeupRequest).toHaveBeenCalledWith('m1', expect.objectContaining({ day: '수' }), true); });
         if (!allowed) expect(services.changeMakeupRequest).not.toHaveBeenCalled();
+    });
+
+    // 2026-12-31: 무료 시간 변경까지 세어, 횟수가 남았는데 '한도를 모두 사용'이라며 수락을 막던 문제
+    it.each([
+        ['무료 시간 변경은 횟수에서 빼고 수락한다 (1/2회)', { freeChange: true }, true],
+        ['취소한 보강 2건이면 막는다 (2/2회)', { status: 'cancelled' }, false],
+    ])('자리 수락: %s', async (_label, second, allowed) => {
+        const offer = { ...target, id: 'offer', status: 'notified', originalClass: original, notifiedAtMs: Date.now() };
+        const history = [makeupOf(passed, { status: 'cancelled' }), makeupOf(passed, { id: 'm2', ...second })];
+        const { nodes, services } = renderStudent({ respondingWaitlist: offer, history });
+        await nodes.find(node => node.type === 'button' && textOf(node) === '자리 수락').props.onClick();
+        expect(services.createMakeupRequest).toHaveBeenCalledTimes(allowed ? 1 : 0);
+        expect(services.acceptMakeupWaitlist).toHaveBeenCalledTimes(allowed ? 1 : 0);
+        expect(alert.mock.calls[0][0]).toContain(allowed ? '보강이 확정되었습니다' : '한도를 모두 사용');
+    });
+
+    it('대기를 다른 시간 보강으로 바꿀 때 보강 1회를 새로 쓴다고 알린다', async () => {
+        const ask = vi.fn(() => false);
+        vi.stubGlobal('confirm', ask);
+        const wait = { ...target, id: 'wait', status: 'waiting', originalClass: original };
+        const { nodes } = renderStudent({ converting: wait });
+        const slot = nodes.find(node => node.props.ariaLabel?.startsWith('9/16(수)') && node.props.ariaLabel.includes('자리') && !node.props.disabled);
+        await slot.props.onClick();
+        const message = ask.mock.calls.at(-1)[0];
+        expect(message).toContain('보강 1회를 사용');
+        expect(message).not.toContain('이어받');
     });
 });

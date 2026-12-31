@@ -1007,7 +1007,7 @@ function CurrentWeekStudentSchedule({
         }
         if (!confirmEndDateShift(oc, slot)) return;
         if (!confirm(`보강 대기를 다른 시간 보강으로 바꿀까요?\n\n${classLabel(oc)} → ${classLabel(slot)}\n`
-            + `(대기하던 ${classLabel(entry)}는 취소돼요)\n\n※ 대기가 쓰던 이번 주 보강 1회를 그대로 이어받아요.`)) return;
+            + `(대기하던 ${classLabel(entry)}는 취소돼요)\n\n※ 이번 주 보강 1회를 사용해요 (변경 후 ${myWeekCommitments + 1}/${makeupWeeklyLimit}회).`)) return;
 
         setIsSubmittingMakeup(true);
         try {
@@ -1088,7 +1088,7 @@ function CurrentWeekStudentSchedule({
             await reloadMyWaitlists();
             return;
         }
-        if (!forceMode && myWeekMakeupHistory.length >= makeupWeeklyLimit) {
+        if (!forceMode && myWeekCommitments >= makeupWeeklyLimit) {
             alert(`보강은 주 ${makeupWeeklyLimit}회까지 가능합니다.\n이번 주 보강 한도를 모두 사용해 수락할 수 없습니다.`);
             return;
         }
