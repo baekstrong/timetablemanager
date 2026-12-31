@@ -86,3 +86,14 @@ const createdMillis = reg => reg.createdAt?.toMillis?.() ?? (reg.createdAt?.seco
 export function orderWaitlist(regs) {
     return [...regs].sort((a, b) => createdMillis(a) - createdMillis(b));
 }
+
+/** 수강 승인 창에서 미리 골라 둘 칸 — 자리가 났다고 표시된 칸 중 지금도 비어 있는 것을 요일마다 하나씩, 주횟수까지. */
+export function preselectWaitlistSlots(reg, isOpen) {
+    const picked = [];
+    for (const slot of reg.availableSlots || []) {
+        if (picked.length >= (reg.weeklyFrequency || 2)) break;
+        if (picked.some(s => s.day === slot.day) || !isOpen(`${slot.day}-${slot.period}`)) continue;
+        picked.push(slot);
+    }
+    return picked;
+}

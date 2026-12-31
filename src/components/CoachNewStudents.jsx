@@ -44,7 +44,7 @@ import CoachConsultationCard from './CoachConsultationCard';
 import { getConsultations } from '../services/consultationService';
 import { monthLabel, koreanDate, isAdmissionDate } from '../utils/recruitment';
 import { buildNewRegistrationPlan } from '../utils/newRegistrationPlan';
-import { orderWaitlist } from '../utils/coachWaitlistEntry';
+import { orderWaitlist, preselectWaitlistSlots } from '../utils/coachWaitlistEntry';
 import CoachWaitlistEntryModal from './CoachWaitlistEntryModal';
 import './CoachNewStudents.css';
 
@@ -281,7 +281,8 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
     };
 
     // ─── 승인 워크플로우 ─────────────────────
-    const handleApprove = async (reg) => {
+    // approvalFields: 승인이 끝날 때 함께 저장할 값. 확인창에서 취소하거나 승인이 실패하면 저장하지 않는다.
+    const handleApprove = async (reg, approvalFields = {}) => {
         if (approving) return;
         setApproving(reg.id);
         let plan;
@@ -388,6 +389,7 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
 
             // 3. 등록 상태 업데이트
             await updateNewStudentRegistration(reg.id, {
+                ...approvalFields,
                 ...plan,
                 status: 'approved',
                 approvedAt: new Date().toISOString()
@@ -802,10 +804,9 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
             }
         }
         setWaitlistEntranceId(reg.entranceClassId || '');
-        // 여석 있는 슬롯 중에서 미리 선택 (availableSlots가 있으면 사용)
-        const avail = reg.availableSlots || [];
-        const freq = reg.weeklyFrequency || 2;
-        setWaitlistSelectedSlots(avail.slice(0, freq));
+        // 자리가 난 칸 중에서 요일마다 하나씩 미리 선택
+        setWaitlistSelectedSlots(preselectWaitlistSlots(reg, key =>
+            !disabledClasses.includes(key) && (slotOccupancy[key] || 0) < MAX_CAPACITY));
         setWaitlistApproveReg(reg);
     };
 
@@ -844,44 +845,25 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
             return;
         }
 
-        // 코치가 선택한 슬롯으로 시간표 생성
-        const schedStr = waitlistSelectedSlots
-            .sort((a, b) => {
-                const dayOrder = DAYS.indexOf(a.day) - DAYS.indexOf(b.day);
-                return dayOrder !== 0 ? dayOrder : a.period - b.period;
-            })
-            .map(s => `${s.day}${s.period}`)
-            .join('');
-
-        const selectedECDate = `${formatEntranceDate(selectedEC.date)} ${selectedEC.time || ''}${selectedEC.endTime ? ' ~ ' + selectedEC.endTime : ''}`.trim();
-
-        try {
-            await updateNewStudentRegistration(waitlistApproveReg.id, {
-                entranceClassId: selectedEC.id,
-                entranceDate: selectedEC.date,
-                entranceClassDate: selectedECDate,
-                isWaitlist: false,
-                coachSelectedSlots: waitlistSelectedSlots,
-                requestedSlots: waitlistSelectedSlots,
-                scheduleString: schedStr
-            });
-
-            const updatedReg = {
-                ...waitlistApproveReg,
-                entranceClassId: selectedEC.id,
-                entranceDate: selectedEC.date,
-                entranceClassDate: selectedECDate,
-                isWaitlist: false,
-                requestedSlots: waitlistSelectedSlots,
-                scheduleString: schedStr
-            };
-
-            setWaitlistApproveReg(null);
-            setWaitlistSelectedSlots([]);
-            await handleApprove(updatedReg);
-        } catch (err) {
-            alert('승인 실패: ' + err.message);
+        if (new Set(waitlistSelectedSlots.map(s => s.day)).size !== waitlistSelectedSlots.length) {
+            alert('같은 요일에는 한 교시만 선택해주세요.');
+            return;
         }
+
+        const entranceFields = {
+            entranceClassId: selectedEC.id,
+            entranceDate: selectedEC.date,
+            entranceClassDate: `${formatEntranceDate(selectedEC.date)} ${selectedEC.time || ''}${selectedEC.endTime ? ' ~ ' + selectedEC.endTime : ''}`.trim(),
+            entranceInquiry: ''
+        };
+
+        setWaitlistApproveReg(null);
+        setWaitlistSelectedSlots([]);
+        // 여기서 신청서를 먼저 고치지 않는다 — 승인을 취소하거나 실패하면 대기자가 적은 희망 시간이 사라진다.
+        await handleApprove(
+            { ...waitlistApproveReg, ...entranceFields, requestedSlots: waitlistSelectedSlots },
+            { ...entranceFields, isWaitlist: false, coachSelectedSlots: waitlistSelectedSlots }
+        );
     };
 
     // ── 입학반 선택/변경 ──

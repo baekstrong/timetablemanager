@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildCoachWaitlistRegistration, normalizePhone, orderWaitlist } from './coachWaitlistEntry.js';
+import { buildCoachWaitlistRegistration, normalizePhone, orderWaitlist, preselectWaitlistSlots } from './coachWaitlistEntry.js';
 
 const base = { name: ' 홍길동 ', phone: '01012345678', weeklyFrequency: 2, slots: [{ day: '수', period: 5 }, { day: '월', period: 4 }, { day: '월', period: 4 }] };
 
@@ -48,5 +48,16 @@ describe('orderWaitlist', () => {
         const t = s => ({ toMillis: () => s });
         const ordered = orderWaitlist([{ id: 'b', createdAt: t(20) }, { id: 'a', createdAt: t(10) }, { id: 'c', createdAt: t(30) }]);
         expect(ordered.map(r => r.id)).toEqual(['a', 'b', 'c']);
+    });
+});
+
+describe('preselectWaitlistSlots', () => {
+    const reg = { weeklyFrequency: 2, availableSlots: [{ day: '화', period: 4 }, { day: '화', period: 5 }, { day: '목', period: 5 }, { day: '금', period: 4 }] };
+    it('같은 요일은 하나만, 주횟수까지 고른다', () => {
+        expect(preselectWaitlistSlots(reg, () => true)).toEqual([{ day: '화', period: 4 }, { day: '목', period: 5 }]);
+    });
+    it('그 사이 찬 칸은 고르지 않는다', () => {
+        expect(preselectWaitlistSlots(reg, key => !['화-4', '목-5'].includes(key))).toEqual([{ day: '화', period: 5 }, { day: '금', period: 4 }]);
+        expect(preselectWaitlistSlots({ weeklyFrequency: 2 }, () => true)).toEqual([]);
     });
 });
