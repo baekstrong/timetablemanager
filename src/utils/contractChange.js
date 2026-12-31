@@ -8,6 +8,8 @@ export const readContractChange = (notes = '') => {
         return value.v === 1 && Array.isArray(value.segments) ? value : null;
     } catch { return null; }
 };
+// 앱 내부용 태그만 빼고 사람이 쓴 메모는 남긴다.
+export const stripContractChange = (notes) => String(notes || '').replace(TAG, '').trim();
 export const contractChangeNotes = (notes, value) => `${String(notes || '').replace(TAG, '').trim()}\n[계약변경이력:${encodeURIComponent(JSON.stringify(value))}]`.trim();
 // 한 줄짜리 짧은 태그. 수강생 증표의 E열 쓰기는 서버가 줄바꿈 없이 500자까지만 받으므로(_sheetOwnership)
 // 시간표 변경처럼 수강생도 저장하는 경로에서 쓴다. readContractChange(decodeURIComponent)로 그대로 읽힌다.

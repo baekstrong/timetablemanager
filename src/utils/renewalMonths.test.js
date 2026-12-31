@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
-import { previousRegistrationMonths, renewalMonthsFields, unusedHoldingStatus } from './renewalMonths';
+import { firstRenewalAmount, previousRegistrationMonths, renewalMonthsFields, unusedHoldingStatus } from './renewalMonths';
+import { stripContractChange } from './contractChange';
 
 describe('재등록 때 직전 등록 개월 수 불러오기', () => {
     it.each([
@@ -25,6 +26,17 @@ describe('재등록 때 직전 등록 개월 수 불러오기', () => {
     });
 });
 
+describe('신규의 첫 재등록 금액', () => {
+    it.each([['2', '1', '31'], ['3', '1', '39'], [4, 1, '45'], ['2', '3', '93']])('주%s회 %s개월 → %s만원', (freq, months, amount) => {
+        expect(firstRenewalAmount(freq, months)).toBe(amount);
+    });
+    it('요금표에 없는 주횟수나 모르는 개월 수면 계산하지 않는다', () => {
+        expect(firstRenewalAmount('1', '1')).toBeNull();
+        expect(firstRenewalAmount('2', '')).toBeNull();
+        expect(firstRenewalAmount('2', null)).toBeNull();
+    });
+});
+
 // 이 저장소엔 jsdom이 없어 등록 창의 연결은 소스로 확인한다.
 describe('StudentRegistrationModal 연결', () => {
     const src = readFileSync(new URL('../components/StudentRegistrationModal.jsx', import.meta.url), 'utf8');
@@ -32,6 +44,16 @@ describe('StudentRegistrationModal 연결', () => {
 
     it('검색하면 직전 개월 수를 채운다', () => {
         expect(search).toContain('...renewalMonthsFields(prevMonths)');
+    });
+
+    it('직전이 신규일 때만 계산한 금액을 채우고, 나머지는 직전 금액을 그대로 둔다', () => {
+        expect(search).toContain("=== '신규'");
+        expect(search).toContain("(isFirstRenewal && firstRenewalAmount(weeklyFrequency, prevMonths)) || getStudentField(result.student, '결제금액')");
+    });
+
+    it('특이사항에서 계약변경 내부 태그만 빼고 사람이 쓴 메모는 남긴다', () => {
+        expect(stripContractChange('허리 주의\n[계약변경이력:%7B%7D]')).toBe('허리 주의');
+        expect(search).toContain("특이사항: stripContractChange(");
     });
 
     it('즉시 등록·계약 전송 모두 개월 수를 확인한다', () => {
