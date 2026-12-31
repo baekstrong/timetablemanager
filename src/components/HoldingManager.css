@@ -759,6 +759,21 @@
     color: white;
 }
 
+/* 합의결석: 선택은 안 되지만 왜 안 되는지 읽혀야 하므로 흐리게 하지 않는다 */
+.calendar-day.agreed-absence-day:not(.past) {
+    opacity: 1;
+}
+
+.calendar-day.agreed-absence-day .absence-badge {
+    padding: 2px 1px;
+    background: #BA3E46;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    white-space: nowrap;
+}
+
 /* Holiday Day Styling (Red) */
 .calendar-day.holiday-day {
     border-color: var(--error) !important;

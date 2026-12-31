@@ -1,4 +1,5 @@
 import { classStartAt } from './classStart';
+import { parseAbsenceDatesFromNotes } from '../services/holidayEndDateDelta';
 
 export const parseHoldingDate = value => {
     if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : new Date(value.getFullYear(), value.getMonth(), value.getDate());
@@ -13,6 +14,10 @@ export const parseHoldingDate = value => {
 };
 
 export const holdingDateISO = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+// 코치가 결석 처리한 날(시트 특이사항). 이미 종료일을 늘려 준 날이라 홀딩까지 쓰면 두 번 늘어난다(2026-12-31).
+export const agreedAbsenceDates = studentData => new Set([studentData, studentData?._prevRegistration, studentData?._nextRegistration]
+    .flatMap(registration => parseAbsenceDatesFromNotes(registration?.[Object.keys(registration).find(key => key.replace(/\s/g, '') === '특이사항')])));
 
 export const holdingSchedule = registration => [...String(registration?.['요일 및 시간'] || '').replace(/\s/g, '').matchAll(/([월화수목금])([1-6])/g)]
     .map(([, day, period]) => ({ day, period: Number(period) }));
@@ -58,7 +63,7 @@ export const holdingEntryState = (date, periodId, now = new Date()) => {
 };
 
 // 달력·문맥 날짜 버튼·최종 제출이 같은 규칙을 사용하며 마감은 호출할 때마다 계산한다.
-export const getHoldingRequestDateError = ({ date, classInfo, requestType, holiday, holdings = [], absences = [], now = new Date() }) => {
+export const getHoldingRequestDateError = ({ date, classInfo, requestType, holiday, holdings = [], absences = [], agreedAbsences = new Set(), now = new Date() }) => {
     const day = parseHoldingDate(date);
     if (!day || !classInfo) return '수강 기간 내의 실제 수업일만 신청할 수 있습니다.';
     const iso = holdingDateISO(day);
@@ -66,6 +71,7 @@ export const getHoldingRequestDateError = ({ date, classInfo, requestType, holid
     if (holdings.some(item => item.status !== 'cancelled' && (item.holdingDates?.includes(iso) || (iso >= item.startDate && iso <= item.endDate)))) {
         return '이미 홀딩을 신청한 날짜입니다.';
     }
+    if (agreedAbsences.has(iso)) return '이미 결석 처리되어 수강 기간이 연장된 날이라 홀딩·결석을 신청할 수 없습니다.';
     if (absences.some(item => item.status !== 'cancelled' && item.date === iso)) return '이미 결석을 신청한 날짜입니다.';
     const isAbsence = requestType === 'absence';
     if (!isBeforeHoldingDeadline(day, classInfo.period, isAbsence ? 10 : 120, now)) {

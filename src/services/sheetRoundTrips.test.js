@@ -130,7 +130,7 @@ describe('requestHolding (홀딩 신청) — 왕복 횟수', () => {
     const aug = (d) => new Date(`2026-08-${d}T00:00:00`);
 
     it('시트 왕복은 batchGet 1 + batchUpdate 1뿐 (색칠은 기다리지 않는다)', async () => {
-        await requestHolding('홍길동', aug('10'), aug('12'), null, null, [], [], 0, 'current', []);
+        await requestHolding('홍길동', aug('10'), aug('12'), null, null, [], [], [], 'current', []);
 
         expect(countOf('batchGet')).toBe(1);
         expect(countOf('batchUpdate')).toBe(1);
@@ -139,7 +139,7 @@ describe('requestHolding (홀딩 신청) — 왕복 횟수', () => {
     });
 
     it('M/N/O + 종료일을 한 요청에 함께 쓴다', async () => {
-        await requestHolding('홍길동', aug('10'), aug('12'), null, null, [], [], 0, 'current', []);
+        await requestHolding('홍길동', aug('10'), aug('12'), null, null, [], [], [], 'current', []);
 
         const upd = calls.find(c => c.path === 'batchUpdate').body.data;
         const cols = upd.map(u => u.range.split('!')[1].replace(/\d+/, '')).sort();
@@ -147,7 +147,7 @@ describe('requestHolding (홀딩 신청) — 왕복 횟수', () => {
     });
 
     it('미리등록이 있어도 쓰기는 1회 — 다음 등록 조정분까지 같은 요청에 넣는다', async () => {
-        await requestHolding('수강생08', aug('10'), aug('12'), null, null, [], [], 0, 'current', []);
+        await requestHolding('수강생08', aug('10'), aug('12'), null, null, [], [], [], 'current', []);
 
         expect(countOf('batchGet')).toBe(1);
         expect(countOf('batchUpdate')).toBe(1);
@@ -159,7 +159,7 @@ describe('requestHolding (홀딩 신청) — 왕복 횟수', () => {
     });
 
     it('색칠(formatCells)을 await 하지 않는다 — batchUpdate 이후에 나가도 대기 없음', async () => {
-        await requestHolding('홍길동', aug('10'), aug('12'), null, null, [], [], 0, 'current', []);
+        await requestHolding('홍길동', aug('10'), aug('12'), null, null, [], [], [], 'current', []);
         // 던지고 넘어가므로 반환 시점엔 아직 안 나갔을 수 있다. 나갔든 안 나갔든
         // batchUpdate 앞을 막지 않는 것이 핵심이라 순서만 확인한다.
         const iUpd = calls.findIndex(c => c.path === 'batchUpdate');

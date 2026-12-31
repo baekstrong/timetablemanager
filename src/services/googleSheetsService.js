@@ -1,3 +1,4 @@
+import { heldSessions } from '../utils/heldSessions.js';
 import { preferScheduledRegistrations, scheduleOnDate, contractCalculationBase, readContractChange, contractChangeNotesInline } from '../utils/contractChange';
 import { getMembershipRegistrations, getRegistrationHoldings } from '../utils/membershipRegistrations';
 import { isPausedRegistration } from '../utils/studentList';
@@ -179,21 +180,6 @@ function formatDateToISO(date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-}
-
-/** start~end(포함) 사이 모든 날짜를 'YYYY-MM-DD' 배열로 열거 */
-function enumerateDatesISO(start, end) {
-  const out = [];
-  const cursor = new Date(start);
-  cursor.setHours(0, 0, 0, 0);
-  const last = new Date(end);
-  last.setHours(0, 0, 0, 0);
-  let guard = 400;
-  while (cursor <= last && guard-- > 0) {
-    out.push(formatDateToISO(cursor));
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return out;
 }
 
 /**
@@ -2180,6 +2166,56 @@ export const resumeStudent = async (
 
 // ─── 홀딩 신청/취소 ───
 
+const toDayRange = (iso) => {
+  const day = new Date(iso + 'T00:00:00');
+  return { start: day, end: day };
+};
+
+/** 처음부터 다시 셀 때 건너뛸 날(원래 수업일 기준). 보강일을 홀딩한 수업도 빠뜨리지 않는다. */
+function heldSkipRanges(holdings, makeups, scheduleStr) {
+  const held = heldSessions(holdings, makeups, getClassDays(scheduleStr));
+  return [...new Set([...held.regular, ...held.makeup])].map(toDayRange);
+}
+
+/** 합의결석(특이사항)은 이미 종료일을 늘려 준 날이라 홀딩까지 하면 두 번 늘어난다(2026-12-31). */
+function agreedAbsenceError(message) {
+  return Object.assign(new Error(message), { code: 'AGREED_ABSENCE' }); // 시트에 쓰기 전에 멈췄다는 표시
+}
+function assertNoAgreedAbsence(notes, dates) {
+  const agreed = new Set(parseAbsenceDatesFromNotes(notes || ''));
+  const overlap = dates.filter(d => agreed.has(d));
+  if (overlap.length > 0) {
+    throw agreedAbsenceError(`${overlap.map(d => d.slice(5).replace('-', '/')).join(', ')}은 이미 결석 처리되어 종료일이 연장된 날이라 홀딩할 수 없습니다.`);
+  }
+}
+
+/** 저장된 종료일을 이번 홀딩으로 새로 쉬는 수업 수만큼 뒤로 민다. */
+function extendEndDateForHolding({
+  storedEndDate, membershipStartDate, scheduleStr, notes, newHolding, priorHoldings, makeups, firebaseHolidays,
+}) {
+  const classDays = getClassDays(scheduleStr);
+  const prior = heldSessions(priorHoldings, makeups, classDays);
+  const held = heldSessions([newHolding], makeups, classDays);
+  const absences = parseAbsenceDatesFromNotes(notes || '');
+  const counted = new Set([...prior.regular, ...prior.makeup, ...absences]);
+  const isHoliday = (d) => isHolidayDate(d, firebaseHolidays);
+  const start = formatDateToISO(membershipStartDate);
+  const end = formatDateToISO(storedEndDate);
+  const newlyHeld = [...held.regular].filter(d => d >= start && d <= end && !isHoliday(toDayRange(d).start))
+    .concat([...held.makeup])
+    .filter(d => !counted.has(d));
+  return shiftEndDateBySessions({
+    endDate: storedEndDate,
+    deltaSessions: newlyHeld.length,
+    classDays,
+    holdingRanges: [
+      ...[...priorHoldings, newHolding].map(h => ({ start: new Date(`${h.startDate}T00:00:00`), end: new Date(`${h.endDate}T00:00:00`) })),
+      ...absences.map(toDayRange),
+    ],
+    isHoliday,
+  });
+}
+
 /**
  * 홀딩 신청
  * @param {string} studentName
@@ -2188,9 +2224,10 @@ export const resumeStudent = async (
  * @param {number} year
  * @param {number} month
  * @param {Array} existingHoldings - [{startDate, endDate}, ...]
+ * @param {Array} makeups - 본인 보강(active·completed). 보강일 홀딩을 원래 수업 기준으로 1회만 센다.
  * @returns {Promise<Object>}
  */
-export const requestHolding = async (studentName, holdingStartDate, holdingEndDate = null, year = null, month = null, existingHoldings = [], firebaseHolidays = [], makeupHoldingCount = 0, targetRegistration = 'current', countedHolidayDates = []) => {
+export const requestHolding = async (studentName, holdingStartDate, holdingEndDate = null, year = null, month = null, existingHoldings = [], firebaseHolidays = [], makeups = [], targetRegistration = 'current', countedHolidayDates = []) => {
   const endDate = holdingEndDate || holdingStartDate;
 
   console.log(`🔍 홀딩 신청 시작: ${studentName}, ${holdingStartDate.toISOString().split('T')[0]} ~ ${endDate.toISOString().split('T')[0]} (대상: ${targetRegistration})`);
@@ -2243,11 +2280,10 @@ export const requestHolding = async (studentName, holdingStartDate, holdingEndDa
     throw new Error(`수업 요일을 해석할 수 없습니다: ${scheduleStr || '비어 있음'}`);
   }
 
-  // 기존 홀딩(이미 저장된 종료일에 반영됨)
-  const priorHoldingRanges = (existingHoldings || []).map(h => ({
-    start: new Date(`${h.startDate}T00:00:00`),
-    end: new Date(`${h.endDate}T00:00:00`),
-  }));
+  const notes = getStudentField(studentData, '특이사항');
+  // 가운데 낀 결석일은 쉬는 날로 보고 이어서 홀딩할 수 있다(연장은 세지 않음). 양 끝은 실제로 고른 날이다.
+  assertNoAgreedAbsence(notes, [formatDateToISO(holdingStartDate), formatDateToISO(endDate)]);
+  const newHolding = { startDate: formatDateToISO(holdingStartDate), endDate: formatDateToISO(endDate) };
 
   // 저장된 종료일(H)을 신뢰하고, 이번에 빠지는 수업일 수만큼만 뒤로 민다.
   // 시작일부터 전체 재계산하면 시간표 중간 변경으로 소진한(다른 요일) 수업이
@@ -2255,20 +2291,15 @@ export const requestHolding = async (studentName, holdingStartDate, holdingEndDa
   const storedEndDate = parseSheetDate(getStudentField(studentData, '종료날짜'));
   let newEndDate;
   if (storedEndDate) {
-    newEndDate = extendEndDateForHeldSessions({
-      endDate: storedEndDate,
-      startDate: membershipStartDate,
-      classDays: getClassDays(scheduleStr),
-      newHeldDates: enumerateDatesISO(holdingStartDate, endDate),
-      isHoliday: (d) => isHolidayDate(d, firebaseHolidays),
-      priorHoldingRanges,
-      extraSessions: makeupHoldingCount, // 보강일(비정규 요일) 홀딩 추가 연장분
+    newEndDate = extendEndDateForHolding({
+      storedEndDate, membershipStartDate, scheduleStr, notes,
+      newHolding, priorHoldings: existingHoldings || [], makeups, firebaseHolidays,
     });
   } else {
     // H 없음(구 데이터) → 기존 전체 재계산으로 폴백
     newEndDate = calculateEndDate(
       membershipStartDate, totalSessions, scheduleStr,
-      [...priorHoldingRanges, { start: holdingStartDate, end: endDate }],
+      heldSkipRanges([...(existingHoldings || []), newHolding], makeups, scheduleStr),
       firebaseHolidays, countedHolidayDates,
     );
   }
@@ -2645,9 +2676,10 @@ export const applyHolidayDeltaToEndDates = async ({ changedDates, mode, firebase
  * @param {string} studentName
  * @param {Array} remainingHoldings - 취소 후 남은 홀딩 목록
  * @param {Date} referenceDate - 취소할 홀딩의 시작일. 생략하면 기존처럼 오늘 등록을 선택한다.
+ * @param {Array} makeups - 본인 보강(active·completed). 없으면 보강일에 쓴 남은 홀딩이 재계산에서 빠진다.
  * @returns {Promise<Object>}
  */
-export const cancelHoldingInSheets = async (studentName, remainingHoldings = [], firebaseHolidays = [], countedHolidayDates = [], referenceDate = new Date()) => {
+export const cancelHoldingInSheets = async (studentName, remainingHoldings = [], firebaseHolidays = [], countedHolidayDates = [], referenceDate = new Date(), makeups = []) => {
   console.log(`🔄 홀딩 취소 시작 (Google Sheets): ${studentName}`);
 
   const { foundSheetName, rows, headers, studentIndex: activeIndex, nextRegistrationIndex, nextSheetName, nextRows, nextHeaders } =
@@ -2682,13 +2714,10 @@ export const cancelHoldingInSheets = async (studentName, remainingHoldings = [],
   // 남은 홀딩들을 고려하여 종료날짜 재계산
   let newEndDateStr = '';
   if (membershipStartDate && scheduleStr) {
-    const holdingRanges = (remainingHoldings || []).map(h => ({
-      start: new Date(h.startDate + 'T00:00:00'),
-      end: new Date(h.endDate + 'T00:00:00')
-    }));
+    const holdingRanges = heldSkipRanges(remainingHoldings || [], makeups, scheduleStr);
 
     if (holdingRanges.length > 0) {
-      console.log(`📊 남은 홀딩 ${holdingRanges.length}개 포함하여 종료일 계산`);
+      console.log(`📊 남은 홀딩 수업 ${holdingRanges.length}개 포함하여 종료일 계산`);
     } else {
       console.log(`📊 남은 홀딩 없음 - 원래 종료일로 계산`);
     }
@@ -2822,7 +2851,11 @@ export const clearStudentScheduleAllSheets = async (studentName) => {
  * @param {Array} firebaseHolidays
  * @returns {Promise<Object>} - { success, newEndDate, notesText, validAbsenceCount }
  */
-export const processStudentAbsence = async (studentName, absenceDates, firebaseHolidays = [], countedHolidayDates = []) => {
+export const processStudentAbsence = async (studentName, absenceDates, firebaseHolidays = [], countedHolidayDates = [], holdings = []) => {
+  const heldDates = absenceDates.filter(d => holdings.some(h => d >= h.startDate && d <= h.endDate));
+  if (heldDates.length > 0) {
+    throw new Error(`${heldDates.map(d => d.slice(5).replace('-', '/')).join(', ')}은 이미 홀딩한 날이라 종료일이 연장되어 있습니다. 홀딩을 취소한 뒤 결석 처리해주세요.`);
+  }
   console.log(`🔄 결석 처리 시작: ${studentName}, 날짜: ${absenceDates.join(', ')}`);
 
   const found = await findStudentInSheets(studentName);
@@ -2843,6 +2876,12 @@ export const processStudentAbsence = async (studentName, absenceDates, firebaseH
 
   // 기존 특이사항
   const currentNotes = (notesCol !== -1 && studentRow[notesCol]) ? studentRow[notesCol] : '';
+
+  const already = new Set(parseAbsenceDatesFromNotes(currentNotes));
+  const repeated = absenceDates.filter(d => already.has(d));
+  if (repeated.length > 0) {
+    throw new Error(`${repeated.map(d => d.slice(5).replace('-', '/')).join(', ')}은 이미 결석 처리된 날입니다.`);
+  }
 
   // 결석 날짜를 "YY.M.D" 형식으로 변환
   const absenceTexts = absenceDates.map(dateStr => {
@@ -2956,7 +2995,7 @@ export const processStudentAbsence = async (studentName, absenceDates, firebaseH
  * @param {Array} firebaseHolidays - 커스텀 공휴일
  * @returns {Promise<Object>}
  */
-export const processCoachHolding = async (studentName, holdingDates, firebaseHolidays = [], countedHolidayDates = []) => {
+export const processCoachHolding = async (studentName, holdingDates, firebaseHolidays = [], countedHolidayDates = [], { makeups = [], holdings = [] } = {}) => {
   if (!holdingDates || holdingDates.length === 0) {
     throw new Error('홀딩 날짜를 선택해주세요.');
   }
@@ -2995,29 +3034,28 @@ export const processCoachHolding = async (studentName, holdingDates, firebaseHol
   const holdingStartDate = new Date(startDate + 'T00:00:00');
   const holdingEndDate = new Date(endDate + 'T00:00:00');
 
+  const notes = getStudentField(studentData, '특이사항');
+  assertNoAgreedAbsence(notes, sortedDates);
+
   // 3. 종료일 계산 — 저장된 종료일에서 빠진 수업일만큼만 delta로 민다 (requestHolding과 동일)
-  const priorHoldingRanges = [];
+  const newHolding = { startDate, endDate };
   const existHoldStart = parseSheetDate(getStudentField(studentData, '홀딩 시작일'));
   const existHoldEnd = parseSheetDate(getStudentField(studentData, '홀딩 종료일'));
-  if (holdingInfo.isCurrentlyUsed && existHoldStart && existHoldEnd) {
-    priorHoldingRanges.push({ start: existHoldStart, end: existHoldEnd });
-  }
+  const priorHoldings = holdings.length > 0 ? holdings
+    : holdingInfo.isCurrentlyUsed && existHoldStart && existHoldEnd
+      ? [{ startDate: formatDateToISO(existHoldStart), endDate: formatDateToISO(existHoldEnd) }] : [];
 
   const storedEndDate = parseSheetDate(getStudentField(studentData, '종료날짜'));
   let newEndDate;
   if (storedEndDate) {
-    newEndDate = extendEndDateForHeldSessions({
-      endDate: storedEndDate,
-      startDate: membershipStartDate,
-      classDays: getClassDays(scheduleStr),
-      newHeldDates: enumerateDatesISO(holdingStartDate, holdingEndDate),
-      isHoliday: (d) => isHolidayDate(d, firebaseHolidays),
-      priorHoldingRanges,
+    newEndDate = extendEndDateForHolding({
+      storedEndDate, membershipStartDate, scheduleStr, notes,
+      newHolding, priorHoldings, makeups, firebaseHolidays,
     });
   } else {
     newEndDate = calculateEndDate(
       membershipStartDate, totalSessions, scheduleStr,
-      [{ start: holdingStartDate, end: holdingEndDate }, ...priorHoldingRanges],
+      heldSkipRanges([newHolding, ...priorHoldings], makeups, scheduleStr),
       firebaseHolidays, countedHolidayDates,
     );
   }
@@ -3072,9 +3110,10 @@ export const processCoachHolding = async (studentName, holdingDates, firebaseHol
  * @param {Array<string>} countedHolidayDates - YYYY-MM-DD 형식
  * @param {Array} firebaseHolidays - 커스텀 공휴일
  * @param {string|null} referenceDateStr - 원수업 날짜(YYYY-MM-DD). 해당 등록 행 선택 기준.
+ * @param {{holdings: Array, makeups: Array}} records - 앱의 홀딩·보강 기록. 시트 N/O열에는 마지막 홀딩 하나만 있다.
  * @returns {Promise<Object>}
  */
-export const processHolidayMakeupEndDate = async (studentName, countedHolidayDates = [], firebaseHolidays = [], referenceDateStr = null) => {
+export const processHolidayMakeupEndDate = async (studentName, countedHolidayDates = [], firebaseHolidays = [], referenceDateStr = null, { holdings = [], makeups = [] } = {}) => {
   const uniqueHolidayDates = [...new Set((countedHolidayDates || []).filter(Boolean))];
 
   if (uniqueHolidayDates.length === 0) {
@@ -3143,7 +3182,9 @@ export const processHolidayMakeupEndDate = async (studentName, countedHolidayDat
   const holdingRanges = [];
   const existHoldStart = parseSheetDate(getStudentField(studentData, '홀딩 시작일'));
   const existHoldEnd = parseSheetDate(getStudentField(studentData, '홀딩 종료일'));
-  if (holdingInfo.isCurrentlyUsed && existHoldStart && existHoldEnd) {
+  if (holdings.length > 0) {
+    holdingRanges.push(...heldSkipRanges(holdings, makeups, scheduleStr));
+  } else if (holdingInfo.isCurrentlyUsed && existHoldStart && existHoldEnd) {
     holdingRanges.push({ start: existHoldStart, end: existHoldEnd });
   }
 

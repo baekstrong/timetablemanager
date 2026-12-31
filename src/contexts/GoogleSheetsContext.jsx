@@ -216,8 +216,8 @@ export const GoogleSheetsProvider = ({ children }) => {
         },
         calculateMembershipStats,
         generateAttendanceHistory,
-        requestHolding: async (studentName, holdingStartDate, holdingEndDate, existingHoldings = [], firebaseHolidays = [], makeupHoldingCount = 0, targetRegistration = 'current', countedHolidayDates = []) => {
-            return await requestHolding(studentName, holdingStartDate, holdingEndDate, selectedYear, selectedMonth, existingHoldings, firebaseHolidays, makeupHoldingCount, targetRegistration, countedHolidayDates);
+        requestHolding: async (studentName, holdingStartDate, holdingEndDate, existingHoldings = [], firebaseHolidays = [], makeups = [], targetRegistration = 'current', countedHolidayDates = []) => {
+            return await requestHolding(studentName, holdingStartDate, holdingEndDate, selectedYear, selectedMonth, existingHoldings, firebaseHolidays, makeups, targetRegistration, countedHolidayDates);
         }
     };
 

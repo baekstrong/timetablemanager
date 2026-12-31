@@ -4,6 +4,8 @@ import { getStudentField, clearStudentScheduleAllSheets, processStudentAbsence, 
 import { createHoldingRequest, markHoldingSheetsApplied, getHoldingsByStudent, cancelHolding, getActiveMakeupRequests, createStudentTermination, deleteAllStudentAppData, recordStudentCount, getGradeMap, getGraduatedMap, setStudentGraduated, ensureUserAccount, getUnappliedHoldings } from '../services/firebaseService';
 import { getCoachStudentListStatus, shouldShowInCoachStudentList, isPausedRegistration } from '../utils/studentList';
 import { cancelWaitlistsForHeldDates, onSeatsFreedForDates } from '../services/makeupWaitlistService';
+import { agreedAbsenceDates } from '../utils/holdingEligibility';
+import { formatMonthDay } from '../utils/dateUtils';
 import { setStudentPassword } from '../services/authService';
 import GoogleSheetsEmbed from './GoogleSheetsEmbed';
 import StudentRegistrationModal from './StudentRegistrationModal';
@@ -104,9 +106,11 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
         }
     };
 
-    const getCountedHolidayMakeupDates = async (studentName) => {
-        const makeups = await getActiveMakeupRequests(studentName).catch(() => []);
-        return [...new Set(makeups.map(m => m.originalClass?.date).filter(Boolean))];
+    const originalDatesOf = makeups => [...new Set(makeups.map(m => m.originalClass?.date).filter(Boolean))];
+    const agreedAbsenceError = (student, dates) => {
+        const agreed = agreedAbsenceDates(student);
+        const overlap = dates.filter(date => agreed.has(date));
+        return overlap.length ? `${overlap.map(formatMonthDay).join(', ')}은 이미 결석 처리되어 종료일이 연장된 날이라 홀딩할 수 없습니다.` : '';
     };
 
     // Start editing a student
@@ -367,11 +371,15 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
 
         setAbsenceProcessing(true);
         try {
+            const [makeups, holdings] = await Promise.all([
+                getActiveMakeupRequests(absenceTarget['이름']), getHoldingsByStudent(absenceTarget['이름']),
+            ]);
             const result = await processStudentAbsence(
                 absenceTarget['이름'],
                 absenceDates,
                 holidays,
-                await getCountedHolidayMakeupDates(absenceTarget['이름'])
+                originalDatesOf(makeups),
+                holdings
             );
             alert(`✅ 결석 처리 완료!\n\n수업일 결석: ${result.validAbsenceCount}일\n새 종료날짜: ${result.newEndDate}\n특이사항: ${result.notesText}`);
 
@@ -437,13 +445,14 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
         }
         setHoldingCancelling(true);
         try {
+            // 보강 기록 없이 다시 계산하면 보강일에 쓴 홀딩이 빠지므로 취소 전에 먼저 읽는다.
+            const makeups = await getActiveMakeupRequests(holdingTarget['이름']);
             // Firebase 홀딩 취소
             await cancelHolding(holdingData.id);
             // 남은 홀딩 목록 계산
             const remainingHoldingsList = existingHoldings.filter(h => h.id !== holdingData.id);
             // Google Sheets 홀딩 정보 업데이트 (종료일 재계산)
-            const countedHolidayDates = await getCountedHolidayMakeupDates(holdingTarget['이름']);
-            await cancelHoldingInSheets(holdingTarget['이름'], remainingHoldingsList, normalizedHolidays, countedHolidayDates);
+            await cancelHoldingInSheets(holdingTarget['이름'], remainingHoldingsList, normalizedHolidays, originalDatesOf(makeups), undefined, makeups);
             // 상태 업데이트
             setExistingHoldings(remainingHoldingsList);
             if (refresh) await refresh();
@@ -462,6 +471,8 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
             alert('이미 추가된 날짜입니다.');
             return;
         }
+        const absenceError = agreedAbsenceError(holdingTarget, [holdingDateInput]);
+        if (absenceError) { alert(absenceError); return; }
         setHoldingDates(prev => [...prev, holdingDateInput].sort());
         setHoldingDateInput('');
     };
@@ -489,19 +500,22 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
         }
 
         setHoldingProcessing(true);
+        let created = null;
         try {
             const startDate = sortedDates[0];
             const endDate = sortedDates[sortedDates.length - 1];
 
+            const makeups = await getActiveMakeupRequests(holdingTarget['이름']);
             // 1. Firebase에 홀딩 기록
-            const created = await createHoldingRequest(holdingTarget['이름'], startDate, endDate, sortedDates);
+            created = await createHoldingRequest(holdingTarget['이름'], startDate, endDate, sortedDates);
 
             // 2. Google Sheets 업데이트 (종료일 재계산 + 다음 등록 조정)
             const result = await processCoachHolding(
                 holdingTarget['이름'],
                 sortedDates,
                 holidays,
-                await getCountedHolidayMakeupDates(holdingTarget['이름'])
+                originalDatesOf(makeups),
+                { makeups, holdings: existingHoldings }
             );
             if (created?.id) await markHoldingSheetsApplied(created.id).catch(() => {});
 
@@ -523,6 +537,8 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
             if (refresh) refresh();
         } catch (err) {
             console.error('홀딩 처리 실패:', err);
+            // 결석일이라 시트에 쓰기 전에 멈춘 경우엔 방금 만든 홀딩 기록도 되돌린다.
+            if (err.code === 'AGREED_ABSENCE' && created?.id) await cancelHolding(created.id).catch(e => console.error('홀딩 기록 되돌리기 실패:', e));
             alert('홀딩 처리에 실패했습니다: ' + err.message);
         }
         setHoldingProcessing(false);
@@ -1130,6 +1146,12 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
                                     </div>
                                 ))}
                             </div>
+                        )}
+
+                        {agreedAbsenceDates(holdingTarget).size > 0 && (
+                            <p style={{ fontSize: '13px', color: 'var(--error)', marginBottom: '12px' }}>
+                                합의결석(이미 연장됨): {[...agreedAbsenceDates(holdingTarget)].sort().map(formatMonthDay).join(', ')}
+                            </p>
                         )}
 
                         {/* 새 홀딩 추가 */}

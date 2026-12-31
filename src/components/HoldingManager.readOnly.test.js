@@ -48,13 +48,13 @@ const textOf = node => {
     if (React.isValidElement(node)) return textOf(node.props.children);
     return typeof node === 'string' || typeof node === 'number' ? String(node) : '';
 };
-const render = ({ readOnly, requestType = 'holding', selectedDates = ['2026-09-17'], holdings = [], absences = [] } = {}) => {
+const render = ({ readOnly, requestType = 'holding', selectedDates = ['2026-09-17'], holdings = [], absences = [], notes = '' } = {}) => {
     harness.setters = [];
     // requestType, dates, submitting, confirmation, holdings, absences, holidays,
     // makeups, loading state, calendar year/month의 로딩 완료 상태.
     harness.states = [requestType, selectedDates, false, true, holdings, absences, {}, [], 'ready', 2026, 8];
     const services = servicesForTest();
-    const tree = HoldingManager({ user: { username: '검토 수강생' }, studentData, initialDate: '2026-09-17', services, readOnly });
+    const tree = HoldingManager({ user: { username: '검토 수강생' }, studentData: { ...studentData, 특이사항: notes }, initialDate: '2026-09-17', services, readOnly });
     return { services, nodes: elements(tree) };
 };
 const button = (nodes, label) => nodes.find(node => node.type === 'button' && textOf(node) === label);
@@ -169,5 +169,25 @@ describe('홀딩·결석 조회 전용 화면', () => {
         expect(harness.requestHolding).not.toHaveBeenCalled();
         expect(services.markHoldingSheetsApplied).not.toHaveBeenCalled();
         expect(services.onSeatsFreedForDates).not.toHaveBeenCalled();
+    });
+
+    it.each(['holding', 'absence'])('합의결석일은 달력과 내역에 표시되고 %s 신청을 할 수 없다', async requestType => {
+        const { services, nodes } = render({ requestType, notes: '허리 조심, 26.9.17 결석' });
+        expect(nodes.some(node => node.props.className === 'absence-badge' && textOf(node) === '합의결석')).toBe(true);
+        expect(nodes.some(node => node.type === 'strong' && textOf(node) === '합의결석')).toBe(true);
+        expect(button(nodes, requestType === 'holding' ? '홀딩 신청하기' : '결석 신청하기').props.disabled).toBe(true);
+        button(nodes, '신청 확정').props.onClick();
+        await vi.runAllTimersAsync();
+        expectNoWrites(services);
+    });
+
+    it('보강 기록을 읽지 못하면 홀딩을 저장하거나 취소하지 않는다', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { services, nodes } = render({ holdings: [{ id: 'h', startDate: '2026-09-24', endDate: '2026-09-24', holdingDates: ['2026-09-24'] }] });
+        services.getActiveMakeupRequests.mockRejectedValue(new Error('연결 끊김'));
+        button(nodes, '신청 확정').props.onClick();
+        await vi.runAllTimersAsync();
+        await button(nodes, '취소').props.onClick();
+        expectNoWrites(services);
     });
 });
