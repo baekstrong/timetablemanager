@@ -642,6 +642,14 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - **결석 처리로 늘어난 수업은 뒤이은 재계산에서도 지킨다 (2026-12-31)**: 홀딩 취소(`cancelHoldingInSheets`)와 휴일 보강(`processHolidayMakeupEndDate`)은 시작일부터 다시 세므로 특이사항의 결석(`absenceRangesFromNotes`)을 함께 건너뛰어야 한다. 예전엔 빠져서 1회가 사라졌다. 다음 등록을 미는 `adjustNextRegistration`도 그 등록의 홀딩·결석을 건너뛴다. 종료일을 시작일부터 다시 세는 코드를 새로 만들면 같은 범위를 넣을 것.
 - 코치 결석 처리는 늘어난 종료일이 미리 등록 시작일과 **겹칠 때만** 다음 등록을 같은 요청으로 민다. 겹치지 않으면 일부러 띄운 시작일을 당기지 않는다. 회귀 `endDateOverlaps.test.js`.
 
+### 합의결석일 홀딩 금지·종료일 재계산 기준 (2026-12-31 사용자 요청)
+
+- **합의결석(코치 결석 처리, 시트 E열 `YY.M.D 결석`)한 날에는 홀딩도 결석 신청도 할 수 없다.** 결석 처리로 이미 종료일이 늘었는데 홀딩까지 써서 두 번 늘어난 사례가 있었다. 홀딩·결석 화면은 달력 배지와 `현재 신청 내역`에 `합의결석`을 보여주고(`holdingEligibility.agreedAbsenceDates`), 시트에 쓰는 `requestHolding`·`processCoachHolding`도 쓰기 전에 거부한다(`code:'AGREED_ABSENCE'`). 결석일을 사이에 둔 앞뒤 수업은 이어서 홀딩할 수 있고 결석분은 다시 세지 않는다.
+- 코치 결석 처리는 이미 결석 처리했거나 홀딩한 날이면 거부한다.
+- **홀딩으로 쉰 수업은 '원래 수업일' 기준으로 센다**(`utils/heldSessions.js`). 보강으로 옮긴 날을 홀딩하면 옮기기 전 수업일을 건너뛴다. 원래 날과 옮긴 날을 함께 홀딩해도 1회이고, 홀딩한 뒤 그 기간으로 잡은 보강(`createdAt` 비교)은 출석이다. 예전엔 재계산이 홀딩 기간의 정규 요일만 봐서, 보강일 홀딩이 있는 사람이 다른 홀딩을 취소하면 1회가 사라졌다.
+- 그래서 `cancelHoldingInSheets`·`requestHolding`·`processCoachHolding`·`processHolidayMakeupEndDate`에는 **보강 기록(active+completed)과 앱의 홀딩 기록을 반드시 넘긴다.** 시트 N/O열에는 마지막 홀딩 하나만 있다. 보강 기록은 저장·취소보다 먼저 읽는다.
+- 휴일 보강 종료일은 시작일부터 다시 세므로 `syncHolidayMakeupEndDate`가 **이미 끝난(completed) 휴일 보강도** 넘긴다. active만 넘기면 휴일 보강을 두 번 한 사람의 앞 1회가 사라진다. 회귀: `endDateOverlaps.test.js`·`HoldingManager.readOnly.test.js`·`studentDataAvailability.test.js`.
+
 ### 보강 시스템
 
 - 학생이 WeeklySchedule에서 원래 수업 → 보강 날짜/교시 선택

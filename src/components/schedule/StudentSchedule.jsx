@@ -9,6 +9,7 @@ import {
     changeMakeupRequest,
     completeMakeupRequest,
     getHolidays,
+    getHoldingsByStudent,
     createMakeupWaitlist,
     getActiveMakeupWaitlists,
     updateMakeupWaitlistStatus,
@@ -44,7 +45,7 @@ import { getPushPermission, initPush, isPushAvailable } from '../../services/pus
 import { pushBlockedGuide, resolvePushState } from '../../utils/pushStatus';
 import { buildStudentWeek, studentWeekDays, classLabel, periodClassLabel, classStartMs, sourceUnavailableReason, studentDateISO } from './studentClassModel';
 
-const DEFAULT_SERVICES = { getActiveMakeupRequests, getWeekMakeupRequests, createMakeupRequest, cancelMakeupRequest, changeMakeupRequest, completeMakeupRequest, getHolidays, createMakeupWaitlist, getActiveMakeupWaitlists, updateMakeupWaitlistStatus, acceptMakeupWaitlist, declineMakeupWaitlist, onSeatFreed, processHolidayMakeupEndDate, keepMakeupWaitlistAfterOriginal, cancelAbsence, onSeatsFreedForDates, acceptSwapRequest, tryAutoSwap, releaseSiblingWaits };
+const DEFAULT_SERVICES = { getActiveMakeupRequests, getWeekMakeupRequests, createMakeupRequest, cancelMakeupRequest, changeMakeupRequest, completeMakeupRequest, getHolidays, getHoldingsByStudent, createMakeupWaitlist, getActiveMakeupWaitlists, updateMakeupWaitlistStatus, acceptMakeupWaitlist, declineMakeupWaitlist, onSeatFreed, processHolidayMakeupEndDate, keepMakeupWaitlistAfterOriginal, cancelAbsence, onSeatsFreedForDates, acceptSwapRequest, tryAutoSwap, releaseSiblingWaits };
 const EMPTY_LIST = [];
 const denyReadOnlyWrite = async () => { throw new Error('실데이터 조회 전용 화면에서는 신청·취소를 할 수 없습니다.'); };
 const READ_ONLY_WRITES = { createMakeupRequest: denyReadOnlyWrite, cancelMakeupRequest: denyReadOnlyWrite, changeMakeupRequest: denyReadOnlyWrite, completeMakeupRequest: denyReadOnlyWrite, createMakeupWaitlist: denyReadOnlyWrite, updateMakeupWaitlistStatus: denyReadOnlyWrite, acceptMakeupWaitlist: denyReadOnlyWrite, declineMakeupWaitlist: denyReadOnlyWrite, onSeatFreed: denyReadOnlyWrite, processHolidayMakeupEndDate: denyReadOnlyWrite, keepMakeupWaitlistAfterOriginal: denyReadOnlyWrite, cancelAbsence: denyReadOnlyWrite, onSeatsFreedForDates: denyReadOnlyWrite, acceptSwapRequest: denyReadOnlyWrite, tryAutoSwap: denyReadOnlyWrite, releaseSiblingWaits: denyReadOnlyWrite };
@@ -110,7 +111,7 @@ function CurrentWeekStudentSchedule({
     initialTab = 'mine',
 }) {
     const effectiveServices = readOnly ? { ...services, ...READ_ONLY_WRITES } : services;
-    const { getActiveMakeupRequests, getWeekMakeupRequests, createMakeupRequest, cancelMakeupRequest, changeMakeupRequest, completeMakeupRequest, getHolidays, createMakeupWaitlist, getActiveMakeupWaitlists, updateMakeupWaitlistStatus, acceptMakeupWaitlist, declineMakeupWaitlist, onSeatFreed, processHolidayMakeupEndDate, keepMakeupWaitlistAfterOriginal, cancelAbsence, onSeatsFreedForDates, acceptSwapRequest, tryAutoSwap, releaseSiblingWaits } = effectiveServices;
+    const { getActiveMakeupRequests, getWeekMakeupRequests, createMakeupRequest, cancelMakeupRequest, changeMakeupRequest, completeMakeupRequest, getHolidays, getHoldingsByStudent, createMakeupWaitlist, getActiveMakeupWaitlists, updateMakeupWaitlistStatus, acceptMakeupWaitlist, declineMakeupWaitlist, onSeatFreed, processHolidayMakeupEndDate, keepMakeupWaitlistAfterOriginal, cancelAbsence, onSeatsFreedForDates, acceptSwapRequest, tryAutoSwap, releaseSiblingWaits } = effectiveServices;
     const [clockNow, setClockNow] = useState(() => new Date());
     const now = suppliedNow || clockNow;
     const [studentTab, setStudentTab] = useState(initialTab === 'all' ? 'all' : 'mine');
@@ -346,9 +347,10 @@ function CurrentWeekStudentSchedule({
     }
 
     async function syncHolidayMakeupEndDate(makeupRequests, referenceDate = null) {
-        // active 보강만 카운트 (completed는 과거에 이미 처리되었거나 레거시 데이터일 가능성 높아 재적용 시 종료일이 중복 당겨지는 것을 방지)
+        // 종료일을 시작일부터 다시 세므로 이미 끝난(completed) 휴일 보강도 함께 넘겨야 한다.
+        // 빼면 휴일 보강을 두 번 했을 때 앞의 1회가 사라져 종료일이 1회 늦어진다(2026-12-31).
         const countedHolidayDates = (makeupRequests || [])
-            .filter(m => m.status === 'active')
+            .filter(m => ['active', 'completed'].includes(m.status))
             .map(m => m.originalClass?.date)
             .filter(Boolean);
 
@@ -360,12 +362,13 @@ function CurrentWeekStudentSchedule({
             return { success: true, updated: false };
         }
 
-        const firebaseHolidays = await getHolidays().catch(() => []);
+        const [firebaseHolidays, holdings] = await Promise.all([getHolidays().catch(() => []), getHoldingsByStudent(user.username)]);
         return await processHolidayMakeupEndDate(
             user.username,
             countedHolidayDates,
             firebaseHolidays,
-            referenceDate || countedHolidayDates[0]
+            referenceDate || countedHolidayDates[0],
+            { holdings, makeups: makeupRequests || [] }
         );
     }
 

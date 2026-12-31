@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
     setSheetsTransport, invalidateStudentSheetCache, processStudentAbsence, requestHolding,
-    cancelHoldingInSheets, processHolidayMakeupEndDate,
+    cancelHoldingInSheets, processHolidayMakeupEndDate, processCoachHolding,
 } from './googleSheetsService';
 
 const SHEET = '등록생 목록(26년12월)';
@@ -102,5 +102,67 @@ describe('코치 결석 처리와 다른 처리가 겹칠 때 종료일', () => 
         await requestHolding('김기안', day('2026-12-17'), day('2026-12-17'));
         expect(period(0)).toEqual(['261201', '261229']);
         expect(period(1)).toEqual(['261231', '270204']);
+    });
+});
+
+describe('합의결석일·보강일 홀딩의 종료일 (2026-12-31)', () => {
+    const move = (from, to, over = {}) => ({ status: 'completed', originalClass: { date: from }, makeupClass: { date: to }, ...over });
+    const hold = (startDate, endDate = startDate, over = {}) => ({ startDate, endDate, ...over });
+
+    it('이미 결석 처리한 날은 수강생·코치 모두 홀딩할 수 없고 시트에 쓰지 않는다', async () => {
+        setRows(reg('화4목4', '261201', '261229', { 4: '26.12.10 결석' }));
+        await expect(requestHolding('김기안', day('2026-12-10'), day('2026-12-10'))).rejects.toThrow('이미 결석 처리');
+        await expect(processCoachHolding('김기안', ['2026-12-10'])).rejects.toMatchObject({ code: 'AGREED_ABSENCE' });
+        expect(writes).toBe(0);
+    });
+
+    it('결석일을 사이에 둔 홀딩은 결석을 두 번 연장하지 않는다', async () => {
+        setRows(reg('화4목4', '261201', '261229', { 4: '26.12.10 결석' }));
+        await requestHolding('김기안', day('2026-12-08'), day('2026-12-15'));
+        expect(period(0)[1]).toBe('270105'); // 홀딩 2회만 연장
+    });
+
+    it('이미 홀딩했거나 결석 처리한 날은 다시 결석 처리하지 않는다', async () => {
+        setRows(reg('화4목4', '261201', '261229', { 4: '26.12.10 결석' }));
+        await expect(processStudentAbsence('김기안', ['2026-12-10'])).rejects.toThrow('이미 결석 처리');
+        await expect(processStudentAbsence('김기안', ['2026-12-15'], [], [], [hold('2026-12-15')])).rejects.toThrow('이미 홀딩');
+        expect(writes).toBe(0);
+    });
+
+    it('보강일을 홀딩한 1회가 다른 홀딩을 취소해도 사라지지 않는다', async () => {
+        const makeups = [move('2026-12-08', '2026-12-11')];
+        setRows(reg('화4목4', '261201', '261224', { 12: 'X(0/2)', 2: '1' }));
+        rows[2][2] = '2'; rows[2][12] = 'X';
+        await requestHolding('김기안', day('2026-12-11'), day('2026-12-11'), null, null, [], [], makeups);
+        expect(period(0)[1]).toBe('261229');
+        await requestHolding('김기안', day('2026-12-17'), day('2026-12-17'), null, null, [hold('2026-12-11')], [], makeups);
+        expect(period(0)[1]).toBe('261231');
+        await cancelHoldingInSheets('김기안', [hold('2026-12-11')], [], ['2026-12-08'], day('2026-12-17'), makeups);
+        expect(period(0)[1]).toBe('261229');
+    });
+
+    it('원래 수업일과 옮긴 날을 한 번에 홀딩해도 1회만 연장한다', async () => {
+        setRows(reg('화4목4', '261201', '261224'));
+        await requestHolding('김기안', day('2026-12-08'), day('2026-12-11'), null, null, [], [], [move('2026-12-08', '2026-12-11')]);
+        expect(period(0)[1]).toBe('261231'); // 12/8(→12/11) + 12/10 = 2회
+    });
+
+    it('홀딩한 뒤 그 기간으로 잡은 보강은 출석이므로 연장하지 않는다', async () => {
+        setRows(reg('화4목4', '261201', '261229', { 12: 'O', 13: '261210', 14: '261211' }), );
+        const holding = hold('2026-12-10', '2026-12-11', { createdAt: new Date('2026-12-05') });
+        const makeups = [move('2026-12-15', '2026-12-11', { createdAt: new Date('2026-12-06') })];
+        await cancelHoldingInSheets('김기안', [holding], [], [], day('2026-12-17'), makeups);
+        expect(period(0)[1]).toBe('261229');
+    });
+
+    it('휴일 수업 2회를 보강하면 2회 모두, 시트에 없는 이전 홀딩도 함께 반영한다', async () => {
+        setRows(reg('화4금4', '261201', '270108', { 12: 'O', 13: '261215', 14: '261215' }));
+        const records = { holdings: [hold('2026-12-15')], makeups: [move('2026-12-25', '2026-12-24'), move('2027-01-01', '2026-12-31')] };
+        await processHolidayMakeupEndDate('김기안', ['2026-12-25', '2027-01-01'], [], '2027-01-01', records);
+        expect(period(0)[1]).toBe('261229');
+        records.holdings.push(hold('2026-12-04'));
+        rows[2][7] = '270112';
+        await processHolidayMakeupEndDate('김기안', ['2026-12-25', '2027-01-01'], [], '2027-01-01', records);
+        expect(period(0)[1]).toBe('270101');
     });
 });

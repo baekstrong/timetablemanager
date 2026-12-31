@@ -18,7 +18,7 @@ import { cancelHoldingInSheets } from '../services/googleSheetsService';
 import { cancelWaitlistsForHeldDates, onSeatsFreedForDates } from '../services/makeupWaitlistService';
 import { validateHoldingDates } from '../utils/holdingDates';
 import { isWithinRegisteredPeriod } from '../utils/membershipDates';
-import { parseHoldingDate, getHoldingClass, getHoldingExtensionClasses, visibleHoldingExtensions, pruneHoldingExtensions, getHoldingRequestDateError, isBeforeHoldingDeadline } from '../utils/holdingEligibility';
+import { parseHoldingDate, getHoldingClass, getHoldingExtensionClasses, visibleHoldingExtensions, pruneHoldingExtensions, getHoldingRequestDateError, isBeforeHoldingDeadline, agreedAbsenceDates } from '../utils/holdingEligibility';
 import { formatMonthDay } from '../utils/dateUtils';
 import './HoldingManager.css';
 
@@ -32,10 +32,7 @@ const formatLocalDate = (date) => {
     return `${year}-${month}-${day}`;
 };
 
-const getCountedHolidayMakeupDates = async (studentName, loadMakeups) => {
-    const makeups = await loadMakeups(studentName).catch(() => []);
-    return [...new Set(makeups.map(m => m.originalClass?.date).filter(Boolean))];
-};
+const originalDatesOf = makeups => [...new Set(makeups.map(m => m.originalClass?.date).filter(Boolean))];
 
 // 한국 공휴일은 mockData의 KOREAN_HOLIDAYS 하나만 쓴다(연도별 사본을 두면 새해 추가를 빠뜨린다).
 const KOREAN_HOLIDAYS_2026 = KOREAN_HOLIDAYS;
@@ -297,9 +294,12 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
         return { year, month, dates };
     }, [calendarYear, calendarMonth]);
 
+    const agreedAbsences = useMemo(() => agreedAbsenceDates(studentData), [studentData]);
+    const agreedAbsenceList = [...agreedAbsences].filter(value => isWithinRegisteredPeriod(parseHoldingDate(value), studentData, activeMakeups)).sort();
+
     // 남은 수업이 주횟수보다 적어도 연속 N수업일을 채울 수 있게 종료일 뒤 수업일을 홀딩에만 연다.
     const extensionClasses = useMemo(() => getHoldingExtensionClasses(studentData, activeMakeups,
-        date => !!(isHoliday(date) || coachHolidays[formatLocalDate(date)])), [studentData, activeMakeups, coachHolidays]);
+        date => !!(isHoliday(date) || coachHolidays[formatLocalDate(date)] || agreedAbsences.has(formatLocalDate(date)))), [studentData, activeMakeups, coachHolidays, agreedAbsences]);
     const visibleExtensions = requestType === 'holding' ? visibleHoldingExtensions(extensionClasses, selectedDates) : new Set();
     const getExtensionInfo = date => (date && visibleExtensions.has(formatLocalDate(date)) ? extensionClasses.get(formatLocalDate(date)) : null);
     const getClassInfo = date => getHoldingClass(date, studentData, activeMakeups) || getExtensionInfo(date);
@@ -347,7 +347,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
         return getHoldingRequestDateError({
             date, classInfo: getClassInfo(date), requestType,
             holiday: date && (isHoliday(date) || coachHolidays[formatLocalDate(date)]),
-            holdings: allHoldings, absences,
+            holdings: allHoldings, absences, agreedAbsences,
         });
     };
 
@@ -361,7 +361,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
         const info = parseHoldingStatus(getStudentField(first.registration, '홀딩 사용여부'));
         if (info.total - info.used <= 0) return `선택한 등록의 홀딩을 모두 사용하셨습니다. (${info.used}/${info.total}회 사용)`;
         return validateHoldingDates(dates, first.weeklyFrequency,
-            date => isClassDay(date) && !isHoliday(date) && !coachHolidays[formatLocalDate(date)]);
+            date => isClassDay(date) && !isHoliday(date) && !coachHolidays[formatLocalDate(date)] && !agreedAbsences.has(formatLocalDate(date)));
     };
 
     const getAbsenceDatesError = dates => {
@@ -428,6 +428,8 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                 const startDate = sortedDates[0];
                 const endDate = sortedDates[sortedDates.length - 1];
 
+                // 종료일 계산에 필요한 보강 기록부터 읽는다. 실패하면 아무것도 저장하지 않는다.
+                const makeups = await getActiveMakeupRequests(user.username);
                 const createdHolding = await createHoldingRequest(user.username, startDate, endDate, sortedDates);
                 createdHoldingId = createdHolding?.id || null;
 
@@ -438,15 +440,6 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                     throw new Error('신청이 마감 시간(수업 시작 2시간 전)이 지나 도착해 처리되지 않았습니다.');
                 }
 
-                // 보강 날짜를 홀딩한 횟수 계산 (비정규 요일의 보강)
-                const dayMap = { 1: '월', 2: '화', 3: '수', 4: '목', 5: '금' };
-                const makeupHoldingCount = sortedDates.filter(dateStr => {
-                    const dateObj = new Date(dateStr + 'T00:00:00');
-                    const dayName = dayMap[dateObj.getDay()];
-                    const isRegularDay = getClassInfo(dateObj)?.schedule.some(s => s.day === dayName);
-                    return !isRegularDay && getMakeupForDate(dateObj);
-                }).length;
-
                 // Google Sheets에도 저장 (기존 시스템 호환)
                 const parseLocalDate = (dateStr) => {
                     const [year, month, day] = dateStr.split('-').map(Number);
@@ -456,8 +449,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                 const endDateObj = parseLocalDate(endDate);
                 // 기존 홀딩 목록을 전달하여 종료일 계산에 포함
                 const holidaysArray = Object.entries(coachHolidays).map(([date, reason]) => ({ date, reason }));
-                const countedHolidayDates = await getCountedHolidayMakeupDates(user.username, getActiveMakeupRequests);
-                await requestHolding(user.username, startDateObj, endDateObj, allHoldings, holidaysArray, makeupHoldingCount, targetRegistration, countedHolidayDates);
+                await requestHolding(user.username, startDateObj, endDateObj, allHoldings, holidaysArray, makeups, targetRegistration, originalDatesOf(makeups));
                 sheetsUpdated = true;
                 if (createdHoldingId) await markHoldingSheetsApplied(createdHoldingId).catch(() => {});
 
@@ -523,11 +515,12 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
         if (!canCancelOnDate(date, 60)) { alert('홀딩 취소 마감 시간이 지났습니다.'); return; }
         setIsSubmitting(true);
         try {
+            // 보강 기록 없이 다시 계산하면 보강일에 쓴 홀딩이 빠지므로 취소 전에 먼저 읽는다.
+            const makeups = await getActiveMakeupRequests(user.username);
             await cancelHolding(holding.id);
             const remaining = allHoldings.filter(item => item.id !== holding.id);
             const holidays = Object.entries(coachHolidays).map(([value, reason]) => ({ date: value, reason }));
-            const countedHolidayDates = await getCountedHolidayMakeupDates(user.username, getActiveMakeupRequests);
-            await cancelHoldingInSheets(user.username, remaining, holidays, countedHolidayDates, date);
+            await cancelHoldingInSheets(user.username, remaining, holidays, originalDatesOf(makeups), date, makeups);
             setAllHoldings(remaining);
             await refreshStudentData();
             alert('홀딩이 취소되었습니다.');
@@ -702,7 +695,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                 )}
 
                 {/* 현재 활성 홀딩/결석 목록 - Firebase 데이터 기준 */}
-                {(holdingHistory.length > 0 || absences.length > 0) && (
+                {(holdingHistory.length > 0 || absences.length > 0 || agreedAbsenceList.length > 0) && (
                     <div className="info-card" style={{ marginBottom: '24px', background: 'var(--accent-10)', borderColor: 'var(--accent-30)' }}>
                         <div className="info-icon">📋</div>
                         <div className="info-content">
@@ -759,6 +752,18 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                                             </div>
                                         );
                                     })}
+                                </div>
+                            )}
+
+                            {agreedAbsenceList.length > 0 && (
+                                <div style={{ marginTop: '12px' }}>
+                                    <strong style={{ color: 'var(--error)' }}>합의결석</strong>
+                                    <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-secondary)' }}>
+                                        코치가 결석 처리해 수강 기간이 이미 연장된 날이에요. 홀딩을 따로 쓰지 않아도 돼요.
+                                    </p>
+                                    <div style={{ marginTop: '6px', fontSize: '14px', color: 'var(--text)' }}>
+                                        {agreedAbsenceList.map(formatMonthDay).join(', ')}
+                                    </div>
                                 </div>
                             )}
 
@@ -894,7 +899,8 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                                 const isClass = isClassDay(date) && isInPeriod; // 수강 기간 내의 수업일만 표시
                                 const isMakeupDay = !!getMakeupForDate(date); // 보강 출석일
                                 const isHolding = isHoldingDate(date);
-                                const isAbsence = absences.some(a => a.date === formatLocalDate(date));
+                                const isAgreedAbsence = agreedAbsences.has(formatLocalDate(date));
+                                const isAbsence = isAgreedAbsence || absences.some(a => a.date === formatLocalDate(date));
                                 const isSelected = selectedDates.includes(formatLocalDate(date));
                                 const isPast = date < new Date(new Date().setHours(0, 0, 0, 0));
                                 const koreanHolidayName = isHoliday(date);
@@ -911,6 +917,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                                             ${isClass ? 'class-day' : ''}
                                             ${isHolding ? 'holding-day' : ''}
                                             ${isAbsence ? 'absence-day' : ''}
+                                            ${isAgreedAbsence ? 'agreed-absence-day' : ''}
                                             ${isSelected ? 'selected' : ''}
                                             ${holidayName ? 'holiday-day' : ''}
                                             ${!canRequest ? 'disabled' : ''}
@@ -919,11 +926,11 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                                         onClick={() => handleDateClick(date)}
                                     >
                                         <span className="day-number">{date.getDate()}</span>
-                                        {isClass && !isMakeupDay && !isHolding && <span className="class-indicator">●</span>}
+                                        {isClass && !isMakeupDay && !isHolding && !isAgreedAbsence && <span className="class-indicator">●</span>}
                                         {isMakeupDay && !isHolding && <span className="class-indicator" style={{ color: 'var(--caution)' }}>●</span>}
                                         {isMakeupDay && !isHolding && <span className="makeup-badge" style={{ fontSize: '9px', color: 'var(--text)', fontWeight: 600 }}>보강</span>}
                                         {isHolding && <span className="holding-badge">홀딩</span>}
-                                        {isAbsence && <span className="absence-badge">결석</span>}
+                                        {isAbsence && <span className="absence-badge">{isAgreedAbsence ? '합의결석' : '결석'}</span>}
                                         {holidayName && <span className="holiday-badge">{holidayName}</span>}
                                     </div>
                                 );
@@ -941,7 +948,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                                 <span className="legend-dot holding" /> 홀딩 신청
                             </div>
                             <div className="legend-item">
-                                <span className="legend-dot absence" /> 결석 신청
+                                <span className="legend-dot absence" /> 결석·합의결석
                             </div>
                             <div className="legend-item">
                                 <span className="legend-dot holiday" /> 공휴일

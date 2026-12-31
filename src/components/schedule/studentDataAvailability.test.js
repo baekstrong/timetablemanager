@@ -18,7 +18,7 @@ vi.mock('../../hooks/useWeeklyData', () => ({ useWeeklyData: () => harness.weekl
 vi.mock('../../contexts/GoogleSheetsContext', () => ({ useGoogleSheets: () => harness.sheets }));
 vi.mock('../../services/firebaseService', () => ({
     getActiveMakeupRequests: vi.fn(), getWeekMakeupRequests: vi.fn(), createMakeupRequest: vi.fn(),
-    cancelMakeupRequest: vi.fn(), changeMakeupRequest: vi.fn(), completeMakeupRequest: vi.fn(), getHolidays: vi.fn(),
+    cancelMakeupRequest: vi.fn(), changeMakeupRequest: vi.fn(), completeMakeupRequest: vi.fn(), getHolidays: vi.fn(), getHoldingsByStudent: vi.fn(),
     createMakeupWaitlist: vi.fn(), getActiveMakeupWaitlists: vi.fn(), updateMakeupWaitlistStatus: vi.fn(),
     acceptMakeupWaitlist: vi.fn(), declineMakeupWaitlist: vi.fn(), keepMakeupWaitlistAfterOriginal: vi.fn(), cancelAbsence: vi.fn(), getDisabledClasses: vi.fn(),
     getLockedSlots: vi.fn(), getNewStudentRegistrations: vi.fn(), createWaitlistRequest: vi.fn(),
@@ -50,7 +50,7 @@ const elements = node => Array.isArray(node) ? node.flatMap(elements)
     : React.isValidElement(node) ? [node, ...elements(node.props.children)] : [];
 const textOf = node => Array.isArray(node) ? node.map(textOf).join('')
     : React.isValidElement(node) ? textOf(node.props.children) : typeof node === 'string' ? node : '';
-const serviceNames = ['getActiveMakeupRequests', 'getWeekMakeupRequests', 'createMakeupRequest', 'cancelMakeupRequest', 'changeMakeupRequest', 'completeMakeupRequest', 'getHolidays', 'createMakeupWaitlist', 'getActiveMakeupWaitlists', 'updateMakeupWaitlistStatus', 'acceptMakeupWaitlist', 'declineMakeupWaitlist', 'onSeatFreed', 'processHolidayMakeupEndDate'];
+const serviceNames = ['getActiveMakeupRequests', 'getWeekMakeupRequests', 'createMakeupRequest', 'cancelMakeupRequest', 'changeMakeupRequest', 'completeMakeupRequest', 'getHolidays', 'getHoldingsByStudent', 'createMakeupWaitlist', 'getActiveMakeupWaitlists', 'updateMakeupWaitlistStatus', 'acceptMakeupWaitlist', 'declineMakeupWaitlist', 'onSeatFreed', 'processHolidayMakeupEndDate'];
 const renderStudent = ({ waiting = false, respondingWaitlist = null, history = [], changing = null, converting = null, ...overrides } = {}) => {
     harness.cursor = 0;
     harness.states = [new Date(), 'all', 0, 'loaded', 'confirm', target, waiting, false, target, original, history, false, changing, [], false, target, original, respondingWaitlist, false, null, converting];
@@ -394,5 +394,17 @@ describe('확인창을 연 뒤 발생한 조회 실패', () => {
         const message = ask.mock.calls.at(-1)[0];
         expect(message).toContain('보강 1회를 사용');
         expect(message).not.toContain('이어받');
+    });
+
+    it('보강을 신청하면 이미 끝난 휴일 보강과 본인 홀딩까지 넘겨 종료일을 다시 센다', async () => {
+        const { nodes, services } = renderStudent();
+        const done = { id: 'done', status: 'completed', originalClass: { date: '2026-09-08' }, makeupClass: { date: '2026-09-07' } };
+        const holding = { startDate: '2026-09-10', endDate: '2026-09-10' };
+        services.getActiveMakeupRequests.mockResolvedValue([done]);
+        services.getHoldingsByStudent.mockResolvedValue([holding]);
+        const submit = nodes.filter(node => node.type === 'button' && node.props.onClick).filter(node => /신청|확정/.test(textOf(node))).at(-1);
+        await submit.props.onClick();
+        await vi.runAllTimersAsync();
+        expect(services.processHolidayMakeupEndDate).toHaveBeenCalledWith(user.username, ['2026-09-08', original.date], [], original.date, { holdings: [holding], makeups: [done] });
     });
 });
