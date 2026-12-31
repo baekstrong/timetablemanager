@@ -20,7 +20,8 @@ describe('신규 여석 — 코치 신규 전용의 현재 시간표 기준', ()
 
     // 2026-11-04: 외부 신규 신청 페이지는 로그인 없이 명단을 받지 않는다 — 서버가 같은 계산으로 숫자만 준다.
     it('외부 신규 신청 페이지도 같은 공용 점유 계산을 사용한다(서버 공개 빈자리 창구)', () => {
-        expect(registration).toContain('getPublicSlotOccupancy().then(setSlotOccupancy)');
+        expect(registration).toContain('getSchedule()');
+        expect(read('../registration/publicRequests.js')).toContain('`${sheetsUrl}/occupancy`');
         expect(registration).not.toContain('getNewStudentRegistrations');
         expect(publicOccupancy).toContain('getAllStudentsFromAllSheets()');
         expect(publicOccupancy).toMatch(/computeSlotOccupancy\(students, pending, parseScheduleString\)/);

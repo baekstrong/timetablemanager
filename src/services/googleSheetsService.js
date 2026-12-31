@@ -135,12 +135,6 @@ async function apiGet(path, errorContext) {
   return requestWithRetry(`${FUNCTIONS_BASE_URL}${path}`, undefined, errorContext);
 }
 
-/** 신규 신청 화면용 칸별 인원(`월-4` → 명). 로그인 없이 숫자만 받는다 — 이름·연락처는 오지 않는다. */
-export const getPublicSlotOccupancy = async () => {
-  const data = await apiGet('/occupancy', 'get slot occupancy');
-  return data.occupancy || {};
-};
-
 /**
  * 공통 API POST 호출
  * @param {string} path - URL 경로 (예: "/write")

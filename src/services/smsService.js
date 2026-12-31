@@ -624,12 +624,6 @@ const requestTemplatedSMS = async (path, payload, withToken) => {
   return data;
 };
 
-/** 공개 신규 신청 직후 접수 안내(신청자 + 코치). 반환 {studentSMS, coachSMS}. */
-export const requestRegistrationReceivedSMS = async (registrationId) => {
-  const data = await requestTemplatedSMS('registration-received', { registrationId }, false);
-  return { studentSMS: !!data.studentSMS, coachSMS: !!data.coachSMS };
-};
-
 /** 보강 대기 자리 안내 문자(푸시 실패 시 폴백). 성공 여부 반환. */
 export const requestMakeupSeatSMS = async (waitlistId) => {
   try {

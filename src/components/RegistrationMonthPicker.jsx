@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getRecruitmentOverview, assertRecruitmentOpen } from '../services/recruitmentService';
-import { getSmsSettings } from '../services/smsService';
+import { getOverview, getSchedule, getCoachPhone, FRESH_MS } from '../registration/publicApi';
 import { recruitmentOptions, monthLabel, RECRUITMENT_STATUSES, inquirySmsLink, inquiryMessage, recruitmentInquiryRoute, defaultRecruitmentMonth } from '../utils/recruitment';
 import './Recruitment.css';
 import useKoreanMonth from '../hooks/useKoreanMonth';
@@ -16,18 +15,21 @@ export default function RegistrationMonthPicker({ onStart }) {
     const [copyMessage, setCopyMessage] = useState('');
     const request = useRef({ id: 0 });
     const picked = useRef(false);
+    const latest = useRef(null);
 
     const load = useCallback(async () => {
         const id = ++request.current.id;
         setLoading(true);
         setError('');
         try {
-            const overview = await getRecruitmentOverview();
-            if (id !== request.current.id) return;
+            const overview = await getOverview();
             const next = recruitmentOptions(overview.configs, overview.entrances);
+            if (id !== request.current.id) return next;
+            latest.current = overview;
             setOptions(next);
             setSelected(previous => picked.current && next.some(o => o.month === previous) ? previous
                 : defaultRecruitmentMonth(next));
+            return next;
         } catch {
             if (id === request.current.id) setError('모집 정보를 불러오지 못했습니다. 잠시 후 다시 확인해주세요.');
         } finally {
@@ -40,7 +42,9 @@ export default function RegistrationMonthPicker({ onStart }) {
         load();
         const requests = request.current;
         let active = true;
-        getSmsSettings().then(settings => { if (active) setPhone(settings?.coachPhone || ''); }).catch(() => {});
+        getCoachPhone().then(value => { if (active) setPhone(value); }).catch(() => {});
+        // 다음 화면의 시간표를 미리 받아 둔다. 실패하면 다음 화면에서 다시 부른다.
+        getSchedule().catch(() => {});
         const onVisible = () => { if (document.visibilityState === 'visible') load(); };
         window.addEventListener('focus', load);
         document.addEventListener('visibilitychange', onVisible);
@@ -58,14 +62,14 @@ export default function RegistrationMonthPicker({ onStart }) {
     const smsLink = inquiry ? inquirySmsLink(inquiryPhone, inquiry.month, navigator.userAgent) : '';
     const start = async () => {
         if (!choice?.canApply || starting) return;
+        // 방금 서버에서 확인한 모집 상태면 바로 넘어간다. 오래 열어 둔 화면이면 다시 확인한 뒤 넘어간다.
+        // 다음 화면도 최신 상태를 다시 읽고, 저장 순간에는 서버 규칙이 모집월·입학반을 검사한다.
+        if (Date.now() - latest.current.at < FRESH_MS) { onStart(choice.month, latest.current); return; }
         setStarting(true);
-        try {
-            await assertRecruitmentOpen(choice.month);
-            onStart(choice.month);
-        } catch (err) {
-            await load();
-            setError(err.message);
-        } finally { setStarting(false); }
+        const next = await load();
+        setStarting(false);
+        if (next?.find(o => o.month === choice.month)?.canApply) onStart(choice.month, latest.current);
+        else if (next) setError('선택한 월은 지금 신청할 수 없습니다. 모집 안내를 다시 확인해주세요.');
     };
     const copy = async () => {
         try {

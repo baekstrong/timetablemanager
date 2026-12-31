@@ -121,6 +121,8 @@ npm run lint       # ESLint (eslint .)
 npm run test       # Vitest 단위 테스트 (vitest run)
 # 앱을 처음 켤 때와 시간표·훈련일지로 이동할 때 단계별 시간(가짜 서버·에뮬레이터, 운영 접속 없음). 결과: docs/startup-measurement-2026-12-25.md
 npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-strength "node scripts/measure-startup.mjs"
+# 신규 신청 화면(?register=true)을 첫 화면부터 제출까지 단계별로 재기(가짜 서버·에뮬레이터, --app=폴더로 이전 버전 비교). 결과: docs/registration-speed-2026-12-31.md
+npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-strength "node scripts/measure-registration.mjs"
 # 종료일이 결석·홀딩을 덜 반영했거나 다음 등록과 겹치는 수강생 찾기(읽기 전용, 운영 열쇠가 있는 맥에서만. 실명이 나오므로 결과를 파일·커밋·Actions에 남기지 않는다)
 node scripts/check-end-dates.mjs
 # 안 쓰는 파일·패키지·함수 찾기(설정: knip.json). 목표: docs/improvement-goals.md 목표 6
@@ -312,7 +314,7 @@ React Router 미사용. `App.jsx`의 `currentPage` state로 수동 관리:
 | `ranking` | Ranking | 랭킹·내 PR·성장 그래프 (수강생은 내 수업의 성장/이달의 PR 카드, 코치는 Dashboard 카드로 진입) |
 | `analytics` | AnalyticsDashboard | 매출·통계 대시보드 (코치용, 수강생 관리에서 진입) |
 
-- URL `?register=true` → 로그인 없이 `NewStudentRegistration` 직접 렌더링
+- URL `?register=true` → 앱 본체 대신 `src/registration/main.jsx`만 받아 `NewStudentRegistration` 렌더링(아래 '신규 신청 화면 속도')
 - 훈련일지 탭 → `window.location.href = './training-log/index.html'` (React 외부)
 
 ## 인증
@@ -479,7 +481,7 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 
 - 운영 `sheets` 함수가 로그인 없이 열려 있어 누구나 전 수강생 명단·연락처·결제 정보를 읽고 쓸 수 있었다(운영 실측). 이제 **로그인한 사람(코치·수강생)의 Firebase ID 토큰**이 있어야 응답한다(`_signedIn.checkSignedIn`, 서명·만료만 확인, 이름 클레임 필수). 수강생이 홀딩·보강으로 시트에 쓰므로 '본인 행만' 제한은 아직 없다(다음 과제).
 - 앱은 `googleSheetsService.requestWithRetry`가 모든 요청에 `Authorization: Bearer`를 붙인다. 토큰 공급자는 `config/firebase.js`가 `setSheetsTokenProvider`로 등록한다 — **서비스 모듈이 firebase를 직접 import하면 서버 번들이 깨지므로 되돌리지 말 것.** `contractChangeService`도 `sheetsAuthHeaders()`를 쓴다. `GoogleSheetsContext`는 로그인(세션 복원) 뒤에만 시트를 읽는다.
-- 신규 신청 화면(로그인 없음)은 시트·신청서를 직접 읽지 않고 `getPublicSlotOccupancy()`(GET `/occupancy`)로 **칸별 숫자만** 받는다. 서버 `_publicOccupancy.js`가 앱의 `getAllStudentsFromAllSheets` + `computeSlotOccupancy`를 **그대로** 쓴다(`setSheetsTransport`로 fetch 대신 시트 API 직결, 읽기 전용 — 쓰기 경로는 거부). 코치 '신규 전용'과 같은 기준을 지키려는 것이니 서버에 계산을 따로 짜지 말 것. Lambda는 UTC라 `sheets.js` 맨 위에서 `TZ=Asia/Seoul`.
+- 신규 신청 화면(로그인 없음)은 시트·신청서를 직접 읽지 않고 `publicApi.getSchedule()`(GET `/occupancy`)로 **칸별 숫자만** 받는다. 서버 `_publicOccupancy.js`가 앱의 `getAllStudentsFromAllSheets` + `computeSlotOccupancy`를 **그대로** 쓴다(`setSheetsTransport`로 fetch 대신 시트 API 직결, 읽기 전용 — 쓰기 경로는 거부). 코치 '신규 전용'과 같은 기준을 지키려는 것이니 서버에 계산을 따로 짜지 말 것. Lambda는 UTC라 `sheets.js` 맨 위에서 `TZ=Asia/Seoul`.
 - `sheets`는 이제 firebase-admin을 쓰므로 `bundle-netlify-fn.mjs`의 `NEEDS_ADMIN`에 포함(번들 5.7MB). 로컬 Express도 `/occupancy`를 esbuild 즉석 번들로 제공한다.
 - **수강생 증표의 시트 쓰기는 본인 행만**(2026-11-04, `_sheetOwnership.checkStudentWrite`, 운영 sheets 최신 배포는 Netlify 기록 참조). 서버가 쓰려는 행(A:R)을 한 번에 읽어 B열 이름과 증표 이름을 비교한다.
   - 본인 행은 C·D·E·G·H·M·N·O열만, **열마다 앱이 쓰는 형식만**(`OWN_ROW_FORMATS`: 날짜 YYMMDD·홀딩 `O(1/3)`·시간표 `월1수1`·메모는 수식 시작 문자 금지). 이름·결제(I~L)·연락처 등은 코치만. 색칠은 본인 행 어느 열이든. 수강생 쓰기에 새 값 형식을 쓰면 이 목록도 고칠 것.
@@ -494,7 +496,7 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
   - 운영 실측(sheets `6aeaca77…`): 17탭 790행을 코치·수강생 증표로 읽어 비교 — 계산 칸 차이 0, 민감 칸 노출 0, 메모 해석(결석·계약변경) 차이 0.
 - `.env.local`의 `VITE_FUNCTIONS_URL`이 운영 Netlify를 가리킨다 — 로컬 개발 화면도 운영 함수를 부른다.
 - 배포: Netlify sheets `6aeabd26…`(전환기: 증표 없으면 기록만) → 웹 배포 → `6aeabdf4…`(`REQUIRE_SIGN_IN = true`). 운영에서 증표 없음·무효·쓰기 시도 401, 테스트 계정 증표 200, `/occupancy` 공개 200 실측. **`REQUIRE_SIGN_IN`을 false로 되돌리지 말 것**(다시 누구나 명단을 읽고 쓴다). 번들·ZIP·digest 배포 스크립트는 Git 밖 `~/Library/Application Support/Codex/sheets-auth-2026-11-04/`.
-- Firestore `newStudentRegistrations` 읽기는 **코치만**(ruleset `38ecd249-…`, 운영 규칙과 3-way 병합). 공개 신청 화면은 생성·접수문자 결과 갱신만 하고 읽지 않는다. 비로그인 조회 거부 실측.
+- Firestore `newStudentRegistrations` 읽기는 **코치만**(ruleset `38ecd249-…`, 운영 규칙과 3-way 병합). 공개 신청 화면은 생성·접수문자 결과 갱신(과 재전송 때 저장 여부 확인용 `updatedAt` 갱신)만 하고 읽지 않는다. 비로그인 조회 거부 실측.
 
 ### 훈련 기록(`records`) 쓰기는 본인·코치만 (2026-12-22)
 
@@ -738,6 +740,15 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 | `makeup-pending`(보강승인중) | 만석 대기 중 자리 안내 문자를 받고 수락 대기 중 |
 | 보강대기 | 만석 슬롯 대기열 등록 상태 (코치 시간표 칩) |
 
+### 신규 신청 화면 속도 (2026-12-31 사용자 요청: 모든 단계와 제출까지 0.3초 이내 목표)
+
+- 신청자는 처음 접속한 휴대폰이라 **앱 본체·Firebase SDK·시트 서비스를 받지 않는다.** `vite-registration-page.js`가 빌드 때 `index.html` 하나에 앱 본체와 신청 화면의 파일 목록을 넣고 주소를 보고 한쪽만 받는다(`register.html`은 빌드 재료, 배포 안 됨). 신청 화면에서 import하는 파일에 `config/firebase`·`firebaseService`·`googleSheetsService`·`smsService`를 다시 넣지 말 것(회귀 `registrationPage.test.js`).
+- 통신은 `src/registration/publicApi.js`(Firestore REST)만 쓴다. 모집월·입학반·휴강·빈자리는 HTML이 열리자마자 부르고(`PREFETCHED`) 주소는 `publicRequests.js` 한 곳에 둔다. 사용자 지정 헤더를 붙이면 사전 확인 왕복이 생기므로 POST는 `text/plain`. **조회는 반드시 GET으로** — 운영 Firestore는 브라우저가 보낸 POST(`runQuery`·`commit`)에 GET보다 0.8초쯤 더 걸렸다(2026-12-31 해외 클라우드에서 실측, 이유와 국내 휴대폰에서도 그런지는 모름). 그래서 입학반·FAQ도 목록을 받아 화면에서 `isActive`를 거른다. `recruitmentMonths`를 이름 역순으로 정렬하면 운영에서 색인이 없어 거부된다. 늦을 때 한 번 더 묻는 방식은 시험해 보니 도움이 되지 않아 넣지 않았다.
+- `신청하기`는 1분 안에 서버에서 확인한 상태면 바로 넘어가고, 더 오래됐으면 다시 확인한다. 입학반 단계부터 단계마다 뒤에서 최신 상태를 읽어 마감되면 막는다.
+- 제출은 `submitRegistration`이 새 문서 생성 1회로 저장한다. 모집월 접수중·입학반 날짜/마감/정원·차단 명단은 **Firestore 규칙이 저장과 같은 순간에** 검사하고, 거부되면 그때 최신 정보로 이유를 찾는다. 완료 화면은 서버가 저장했다고 답한 뒤에만 뜬다. 신청서 번호를 미리 정해 다시 눌러도 같은 번호로 보내므로 두 건이 되지 않는다.
+- 접수 문자는 완료 화면을 띄운 뒤 `keepalive`로 보내고 결과를 `smsLog.reception`에 남긴다. 신청자가 바로 닫으면 문자는 나가도 상황판은 `기록 없음`일 수 있다.
+- 글꼴 목록(`src/fonts.css`)과 Sentry는 화면이 뜬 뒤 받는다. 서비스 워커는 신청 화면에서 등록하지 않는다.
+
 ### 신규 수강생 등록 → 승인
 
 **등록** (`?register=true`): 모집월 선택 → 일정(주횟수·시간표) → 개인정보 → 입학반 → 결제방식 → 상담여부 → 요약+제출
@@ -745,7 +756,7 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - **월별 모집 (2026-10-06)**: 코치 `신규 → 모집·입학반`에서 월별 상태(`접수중 / 문의만 가능 / 마감`), 입학반 날짜·시간·정원, 문자 문의번호와 안내를 관리한다. 모집월은 입학반을 듣는 달이며 정규 수업 시작일은 기존 입학반 이후 계산을 따른다. 같은 신청 링크로 다음 달 사전 모집도 받는다. 관리 화면은 이번 달이 기본이며 이전/다음 화살표 또는 월 목록으로 선택한다. 지난달도 조회할 수 있고 지난 모집 설정은 읽기 전용으로 보존한다. 모집 설정과 입학반 일정을 한 패널로 통합하여 선택한 월의 입학반만 날짜·시간순으로 표시한다. 각 입학반의 인원·수강생·결제 표시와 추가/수정/마감/삭제를 같은 패널에서 관리하며 과거 입학반의 기존 관리 기능은 유지한다. 별도 전체 입학반 목록은 표시하지 않는다.
 - `recruitmentMonths/{YYYY-MM}`에 `month,status,inquiryPhone,notice,updatedAt`을 저장한다. 미설정 월은 문의만 가능이고 자동으로 모집하지 않는다. 현재·다음 달과 설정된 향후 월을 표시하며 마감된 현재 달도 남긴다. 신규 신청 화면은 지난 달을 자동 제외하고 신청 가능한(접수중) 달을 기본 선택한다(없으면 이번 달, 2026-10-23). 이용자가 직접 고른 달은 재조회에도 유지한다. focus·탭 복귀 재조회 중에도 선택 화면을 숨기지 않는다 — 인스타그램 인앱 브라우저는 첫 터치에 focus가 와서 화면이 로딩으로 바뀌며 신청 버튼 첫 탭이 사라졌다(2026-10-23). 한국 자정과 탭 복귀 때 열린 화면도 갱신한다. 관리 화면의 과거 기록은 유지한다. 접수중 저장 전 그 달의 신청 가능한 입학반을 확인한다.
 - **다음 달이 접수중이면 현재 마감월의 다음 달 입학 상담을 숨기고 모집월 이동 버튼을 표시한다.** 접수중인 달에서도 문자 문의 영역을 표시하지 않는다. 문의만 가능한 달의 버튼은 해당 월의 문자 내용을 채운 `sms:` 링크이며 실제 발송은 이용자가 문자 앱에서 한다.
-- 신청에는 `recruitmentMonth`를 저장하고 입학반/다른 날짜 문의를 해당 월로 제한한다. 최종 제출은 서버 트랜잭션으로 최신 모집 상태·입학반 날짜/마감/정원을 확인하며 Firestore 규칙도 비로그인 생성에 같은 월·접수중 조건을 강제한다. 코치 직접 등록은 기존대로 가능하다.
+- 신청에는 `recruitmentMonth`를 저장하고 입학반/다른 날짜 문의를 해당 월로 제한한다. 최종 제출은 Firestore 규칙이 저장과 같은 순간에 최신 모집 상태·입학반 날짜/마감/정원을 검사한다(2026-12-31, 이전엔 트랜잭션에서 한 번 더 읽었다). 코치 직접 등록은 기존대로 가능하다.
 - 모집 설정은 코치만 수정한다. 2026-10-06 운영 규칙 배포는 월별 모집·신규 신청 제한만 추가하고 운영에 남아 있던 다른 컬렉션의 쓰기 권한은 보존했다. 저장소의 기존 권한 강화 전체를 이번 기능에 묶어 배포하지 않았다.
 
 - **코치 대기 직접 등록 (2026-11-04 사용자 요청)**: 전화·DM 문의를 받은 사람을 코치가 신규 `대기(만석)` 탭의 `+ 대기 직접 등록`(`CoachWaitlistEntryModal`)으로 넣는다. 이름·연락처·주횟수(2/3/4)·희망 시간(주횟수 이상, 마감 칸도 선택 가능) 필수, 성별·입학 희망 달·유입경로·코치 메모(수강생 비공개) 선택. `buildCoachWaitlistRegistration`(`utils/coachWaitlistEntry.js`)이 공개 대기 신청서와 같은 모양(`status:'waitlist'`, 비밀번호=전화번호 뒤 4자리, `paymentMethod:'transfer'`)에 `coachEntered:true`·`coachMemo`를 붙여 만들므로 자리 생김 표시·SMS 안내·대기 시간표 편집·수강 승인이 그대로 동작한다. `registeredByCoach`는 쓰지 않는다(접수 문자 상황판이 숨겨짐). 대기 접수 안내 문자는 기본 발송(체크 해제 가능, 코치 `/send` 경로, 결과를 `smsLog.reception`에 기록 — 서버 `/registration-received`는 코치에게도 알림 문자를 보내므로 쓰지 않는다). **대기 순번은 앱 등록 시각 순**(사용자 결정): 대기 탭은 `orderWaitlist`로 오래된 순 정렬 + `대기 N번` 배지, 코치 등록 건은 `코치 등록` 배지. 같은 이름이 명단·신청에 있으면 승인 때 계정이 겹치므로 확인을 받는다.
@@ -756,7 +767,7 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - **신규의 첫 재등록 금액 (2026-12-31 사용자 결정)**: 직전 등록이 `신규`일 때만 결제금액을 기본 수강료 × 개월(입학비 제외, `firstRenewalAmount`)로 채우고, 코치가 금액을 직접 고치기 전까지 주횟수·개월 수를 따라 바뀐다. 재등록·계약변경 뒤에는 **직전 금액을 그대로 둔다** — 오래 다닌 사람 등은 할인이 달라 일괄 계산하면 더 불편하다. 특이사항은 내부 태그 `[계약변경이력:…]`만 빼고 복사한다.
 - **신청 차단 명단 (2026-11-14 사용자 요청)**: 코치 `신규 → 차단 명단` 탭(`RegistrationBlocklistManager`)에서 이름·핸드폰 번호(둘 중 하나 이상)·메모를 넣으면 **이름 또는 번호 하나만 같아도** 공개 신규 수강·대기·상담 신청이 접수되지 않는다. 정본 `registrationBlocklist/main` = `{entries, names, phones, updatedAt}` (코치만 읽기·쓰기). 공개 화면은 명단을 읽지 않고, Firestore 규칙 `notBlocked`가 `newStudentRegistrations`·`recruitmentConsultations` 생성 때 `names`/`phones`와 비교한다 — 정규화(이름 공백 제거+소문자, 번호 숫자만)를 `utils/registrationBlocklist.js`와 규칙에서 **같게 유지할 것**. 거부되면 신청자에겐 차단 사실 대신 `근력학교로 직접 문의해주세요`만 보인다. 코치 직접 등록은 막지 않는다. 운영 규칙 배포 `c8bedb8e-…`(운영 규칙에 이 변경만 3-way 병합, Rules API 테스트 16건·readback 일치). 이름은 NFC로 보내고, 정규화 후 빈 이름(자모 분해 등)의 공개 신청은 거부. 이름은 철자만 바꿔도 피할 수 있으니 번호가 주된 기준.
 - **입학반 다른 날짜 문의 제거 (2026-10-26)**: 지정일보다 일찍 당기려는 악용만 있어 신청 화면에서 `다른 날짜 문의` 달력·사유 입력을 뺐다. 입학반은 지정일 선택만 가능하며 제출 `entranceInquiry`는 항상 빈 값. 서버 검증·코치 화면의 문의 처리 경로는 예전 신청 표시용으로 남아 있다.
-- **정규 신청은 같은 요일에 한 교시만**(2026-10-23): 같은 요일 다른 교시를 누르면 그 교시로 바뀐다. 대기 신청은 가능한 시간 여러 개라 허용. 저장 트랜잭션에서도 `assertRegularSlots`로 재검증한다.
+- **정규 신청은 같은 요일에 한 교시만**(2026-10-23): 같은 요일 다른 교시를 누르면 그 교시로 바뀐다. 대기 신청은 가능한 시간 여러 개라 허용. 저장 직전에도 `assertRegularSlots`로 재검증한다.
 - **신규 배정 여석은 현재 활성 시간표 기준**: 코치 `신규 전용` 화면의 기준이 정본이다. `computeSlotOccupancy`는 D열 `요일 및 시간`, 미리 등록된 다음 시간표(`_nextSchedule`, 시간표의 `시작지연` 칸), pending 신규 신청을 합산한다(같은 사람 같은 칸은 1명). 다음 시간표 반영은 2026-12-03 사용자 결정(수강생50님 계약변경 사례) — 그 전엔 선반영하지 않았다. 공개 신청 화면의 `/occupancy`도 같은 함수를 쓴다(Netlify sheets `6b116265…` 배포 완료, 2026-12-03). 외부 신규 신청 페이지와 신규 대기 여석 판정도 반드시 이 계산을 공유한다.
 
 **승인** (CoachNewStudents):

@@ -16,7 +16,7 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <!-- Service Worker Registration -->
   <script>
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && new URLSearchParams(location.search).get('register') !== 'true') { // 신규 신청 화면은 알림·이미지 캐시를 쓰지 않는다
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js')
           .then((registration) => {

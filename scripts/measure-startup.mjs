@@ -332,7 +332,7 @@ async function measureOnce(browser, server, person, test) {
         }, { name: person.name, isCoach: person.role === 'coach', apiKey: API_KEY, token: idToken(person) });
         if (test.cached) await seed.evaluate(async base => {
             const html = await (await fetch(base)).text();
-            await Promise.all([...html.matchAll(/(?:src|href)="(\/timetablemanager\/assets\/[^"]+)"/g)].map(match => fetch(match[1]).then(reply => reply.arrayBuffer())));
+            await Promise.all([...html.matchAll(/(?:src|href)=\\?"(\/timetablemanager\/assets\/[^"\\]+)/g)].map(match => fetch(match[1]).then(reply => reply.arrayBuffer())));
         }, APP);
         if (person.log) { // 훈련일지를 전에 열어 본 폰: 앱 파일·Firebase·마지막 명단이 남아 있다
             await seed.goto(`${APP}training-log/index.html`);
