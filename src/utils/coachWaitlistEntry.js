@@ -87,12 +87,17 @@ export function orderWaitlist(regs) {
     return [...regs].sort((a, b) => createdMillis(a) - createdMillis(b));
 }
 
-/** 수강 승인 창에서 미리 골라 둘 칸 — 자리가 났다고 표시된 칸 중 지금도 비어 있는 것을 요일마다 하나씩, 주횟수까지. */
+/**
+ * 수강 승인 창에서 미리 골라 둘 칸 — 자리가 났다고 표시된 칸 중 지금도 희망 시간에 있고 비어 있는 것을 요일마다 하나씩, 주횟수까지.
+ * availableSlots는 자리 유무가 뒤집힐 때만 갱신돼, 그 뒤 희망 시간에서 뺀 칸이 남아 있을 수 있다.
+ */
 export function preselectWaitlistSlots(reg, isOpen) {
     const picked = [];
+    const wanted = new Set((reg.requestedSlots || []).map(s => `${s.day}-${s.period}`));
     for (const slot of reg.availableSlots || []) {
         if (picked.length >= (reg.weeklyFrequency || 2)) break;
-        if (picked.some(s => s.day === slot.day) || !isOpen(`${slot.day}-${slot.period}`)) continue;
+        const key = `${slot.day}-${slot.period}`;
+        if (picked.some(s => s.day === slot.day) || !wanted.has(key) || !isOpen(key)) continue;
         picked.push(slot);
     }
     return picked;
