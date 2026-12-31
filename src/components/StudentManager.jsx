@@ -10,6 +10,7 @@ import { setStudentPassword } from '../services/authService';
 import GoogleSheetsEmbed from './GoogleSheetsEmbed';
 import StudentRegistrationModal from './StudentRegistrationModal';
 import ContractHistory from './ContractHistory';
+import SentContracts from './SentContracts';
 import ContractChangeModal from './ContractChangeModal';
 import SmsSendModal from './SmsSendModal';
 import GradeBadge from './GradeBadge';
@@ -667,6 +668,7 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
                     시트가 이미 멀쩡하거나 처리를 마쳤으면 <strong>확인함</strong>을 눌러 내리시면 됩니다.
                 </div>
             )}
+            <SentContracts />
             <div className="student-header-actions-mobile">
                 <div className="info-message-mobile">
                     📋 관리 대상 수강생 조회 중 (요일 및 시간 기준)
