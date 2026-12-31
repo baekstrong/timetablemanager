@@ -2935,8 +2935,9 @@ export const processStudentAbsence = async (studentName, absenceDates, firebaseH
     values: [[newEndDateStr]]
   });
 
-  // 늘어난 종료일이 미리 등록과 겹칠 때만 다음 등록을 민다. 겹치지 않으면 일부러 띄운 시작일을 당기지 않게 그대로 둔다.
-  const nextReg = nextRegistrationStart(found) <= newEndDate
+  // 이번에 늘어난 종료일이 미리 등록과 겹칠 때만 다음 등록을 민다. 겹치지 않으면 일부러 띄운 시작일을 당기지 않게 그대로 둔다.
+  const extended = !storedEndDate || newEndDate > storedEndDate;
+  const nextReg = extended && nextRegistrationStart(found) <= newEndDate
     ? await collectNextRegistrationUpdates(found, newEndDate, firebaseHolidays)
     : { updates: [], sheetName: null };
   await batchUpdateSheet([...updates, ...nextReg.updates]);
