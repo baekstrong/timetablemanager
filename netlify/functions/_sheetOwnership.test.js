@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
-const { checkStudentWrite, parseRowRange, contractRow } = createRequire(import.meta.url)('./_sheetOwnership.js');
+const { checkStudentWrite, parseRowRange, contractRow, contractRows } = createRequire(import.meta.url)('./_sheetOwnership.js');
 
 const SHEET = '등록생 목록(26년11월)';
 // 5행 = 김기안, 6행 = 홍길동, 7행 = 빈 행, 8행 = 이름만 빈 행(다른 칸에 값)
@@ -8,7 +8,7 @@ const ROWS = { 5: ['1', '김기안'], 6: ['2', '홍길동'], 7: [], 8: ['3', '',
 const readNames = vi.fn(async ranges => ranges.map(r => ROWS[Number(r.match(/R(\d+)$/)[1])] ?? []));
 const CONTRACT = { 이름: '김기안', 주횟수: '2', '요일 및 시간': '월1수1', 특이사항: '', 시작날짜: '261201', 종료날짜: '261224',
     결제금액: '31', 결제일: '', 결제유무: 'X', 결제방식: '', '홀딩 사용여부': 'X', 핸드폰: '010-0000-0000', 성별: '남', 직업: '' };
-const expected = async sheet => (sheet === SHEET ? contractRow(CONTRACT) : null);
+const expected = async sheet => (sheet === SHEET ? contractRows(CONTRACT) : null);
 const notYet = async () => false;
 const agreedRow = (patch = {}) => { const row = contractRow({ ...CONTRACT, ...patch }); row[0] = '42'; return row; };
 const values = items => ({ kind: 'values', items });
@@ -48,6 +48,34 @@ describe('수강생 시트 쓰기는 본인 행만', () => {
         ['이름만 빈 행(다른 칸 값 있음)', agreedRow(), 8, SHEET],
     ])('재등록 계약 위조: %s → 거부', async (_label, row, r, sheet) => {
         expect(await checkStudentWrite(values([{ range: `${sheet}!A${r}:R${r}`, values: [row] }]), '김기안', readNames, expected, notYet)).toEqual(expect.any(String));
+    });
+
+    describe('분할결제 계약', () => {
+        const SPLIT = { ...CONTRACT, 결제금액: '20', 결제일: '261130', 결제유무: 'O', 결제방식: '카드', 분할결제: [{ 금액: '11', 방식: '제로페이' }] };
+        const rows = () => { const list = contractRows(SPLIT); list[0][0] = '42'; return list; };
+        const read = async ranges => ranges.map(r => (/A(7|9):/.test(r) ? ROWS[7] : /A10:/.test(r) ? [] : ROWS[8]));
+        const check = (sheetRows, range, readRows = read, exists = notYet) => checkStudentWrite(
+            values([{ range: `${SHEET}!${range}`, values: sheetRows }]), '김기안', readRows, async () => contractRows(SPLIT), exists);
+
+        it('계약서와 같은 두 줄 → 허용', async () => {
+            expect(await check(rows(), 'A9:R10')).toBeNull();
+        });
+        it('둘째 줄을 빼거나 값을 바꾸면 거부', async () => {
+            expect(await check([rows()[0]], 'A9:R9')).toMatch('계약서');
+            const changed = rows(); changed[1][8] = '1';
+            expect(await check(changed, 'A9:R10')).toMatch('계약서');
+            const formula = rows(); formula[1][4] = '=A1';
+            expect(await check(formula, 'A9:R10')).toMatch('수식');
+            expect(await check(rows(), 'A9:R11')).toMatch('형식');
+        });
+        it('둘째 줄 자리에 다른 값이 있거나 이미 등록됐으면 거부', async () => {
+            expect(await check(rows(), 'A7:R8')).toMatch('다른 사람');
+            expect(await check(rows(), 'A9:R10', read, async () => true)).toMatch('이미');
+        });
+        it('한 줄 계약서로 줄을 더 쓸 수 없다', async () => {
+            const extra = [agreedRow(), rows()[1]];
+            expect(await checkStudentWrite(values([{ range: `${SHEET}!A9:R10`, values: extra }]), '김기안', read, expected, notYet)).toMatch('계약서');
+        });
     });
 
     it('수식·등록생 목록 밖 탭 → 거부', async () => {

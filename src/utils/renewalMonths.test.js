@@ -48,7 +48,7 @@ describe('StudentRegistrationModal 연결', () => {
 
     it('직전이 신규일 때만 계산한 금액을 채우고, 나머지는 직전 금액을 그대로 둔다', () => {
         expect(search).toContain("=== '신규'");
-        expect(search).toContain("(isFirstRenewal && firstRenewalAmount(weeklyFrequency, prevMonths)) || getStudentField(result.student, '결제금액')");
+        expect(search).toContain("(isFirstRenewal && firstRenewalAmount(weeklyFrequency, prevMonths)) || totalPayment(result.student)");
     });
 
     it('특이사항에서 계약변경 내부 태그만 빼고 사람이 쓴 메모는 남긴다', () => {

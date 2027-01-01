@@ -1,5 +1,6 @@
 import { getStudentField, getAllStudents, getAllStudentsFromAllSheets, readSheetData, batchReadSheetData, getSheetNameByYearMonth, getAllSheetNames, parseStudentData } from './googleSheetsService';
 import { getTerminations, getStudentCountSnapshots, recordStudentCount } from './firebaseService';
+import { totalPayment } from '../utils/splitPayment';
 import { shouldShowInCoachStudentList } from '../utils/studentList';
 
 // ─── 직업 키워드 그룹핑 ───
@@ -203,7 +204,7 @@ export async function getMonthlyRevenue(year, month) {
     const manwon = (students || []).reduce((sum, s) => {
       const paid = (getStudentField(s, '결제유무') || '').trim().toUpperCase() === 'O';
       if (!paid) return sum;
-      const amt = parseFloat((getStudentField(s, '결제금액') || '0').replace(/[^0-9.-]/g, '')) || 0;
+      const amt = parseFloat((totalPayment(s) || '0').replace(/[^0-9.-]/g, '')) || 0;
       return sum + amt;
     }, 0);
     return Math.round(manwon * MANWON);

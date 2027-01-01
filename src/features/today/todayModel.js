@@ -1,4 +1,5 @@
 import { REVIEW_MIN_MONTHS } from '../../utils/reviewRequest';
+import { totalPayment } from '../../utils/splitPayment';
 
 // Shared display rules. Data loading and writes belong to the calling screen.
 export function visibleTaskGroups(groups = []) {
@@ -50,7 +51,7 @@ const sheetDay = value => {
 function unpaidItem(row) {
     const start = sheetDay(row['시작날짜']);
     const end = sheetDay(row['종료날짜']);
-    const detail = [row['요일 및 시간'], row['결제금액'] || row['결제\n금액']].filter(Boolean).join(', ');
+    const detail = [row['요일 및 시간'], totalPayment(row)].filter(Boolean).join(', ');
     const description = row._pausedTotal ? '일시정지 중'
         : start && end ? `수강 기간: ${start} ~ ${end}` : '';
     return {

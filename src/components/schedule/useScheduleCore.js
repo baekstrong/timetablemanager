@@ -1,4 +1,5 @@
 import { scheduleOnDate } from '../../utils/contractChange';
+import { totalPayment } from '../../utils/splitPayment';
 import { useCallback, useMemo } from 'react';
 import { useWeeklyData } from '../../hooks/useWeeklyData';
 import {
@@ -230,7 +231,7 @@ export function useScheduleCore({
             const name = s['이름'];
             if (!name) return null;
             // 직전 등록이면 대표 행(다음 등록)이 아니라 직전 등록의 결제금액을 보인다.
-            const payment = prev ? (s._prevPayment || '') : (s['결제금액'] || s['결제\n금액'] || '');
+            const payment = prev ? (s._prevPayment || '') : totalPayment(s);
 
             const makeupToday = weekMakeupRequests && weekMakeupRequests.find(m =>
                 m.studentName === name &&
@@ -334,7 +335,7 @@ export function useScheduleCore({
         }).map(({ student, endDate }) => {
             const name = student['이름'];
             const schedule = student['요일 및 시간'] || '';
-            const payment = student['결제금액'] || student['결제\n금액'] || '';
+            const payment = totalPayment(student);
             const endDateFormatted = `${endDate.getMonth() + 1}/${endDate.getDate()}`;
             return { name, schedule, payment, endDate: endDateFormatted, ...(student._registeredMonths ? { registeredMonths: student._registeredMonths } : {}) };
         }).sort((a, b) => getScheduleSortKey(a.schedule) - getScheduleSortKey(b.schedule));

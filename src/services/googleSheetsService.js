@@ -16,6 +16,7 @@ import {
 import { PERIODS, KOREAN_HOLIDAYS } from '../data/mockData';
 import { filterRecentStudentSheets } from '../utils/recentSheets';
 import { sumRegisteredMonths } from '../utils/reviewRequest';
+import { isSplitPaymentRow, totalPayment } from '../utils/splitPayment';
 
 // Backend Functions URL
 // 로컬 테스트: http://localhost:5001
@@ -726,14 +727,23 @@ export const parseStudentData = (rows) => {
 
   console.log('📋 Headers from row 2:', headers);
 
+  // 분할결제의 이어 적은 줄은 수강생이 아니다. 바로 위 등록에 `_splitPayments`로 붙인다.
+  let above = null;
   return data.map((row, index) => {
     const student = {};
     headers.forEach((header, colIndex) => {
       student[header] = row[colIndex] || '';
     });
     student._rowIndex = index;
+    if (isSplitPaymentRow(student)) {
+      if (above && student['결제금액']) {
+        (above._splitPayments ||= []).push({ 금액: student['결제금액'], 방식: student['결제방식'] });
+      }
+      return null;
+    }
+    above = student['이름'] ? student : null;
     return student;
-  }).filter(student => student['이름']);
+  }).filter(student => student?.['이름']);
 };
 
 /**
@@ -1410,7 +1420,7 @@ export const getAllStudentsFromAllSheets = async () => {
       active._prevEndDate = getStudentField(prev, '종료날짜');
       active._prevSchedule = getStudentField(prev, '요일 및 시간');
       // 재등록 공백 기간의 '오늘 마지막 수업' 줄에 직전 등록 금액을 보이기 위해(2026-12-18 수강생27)
-      active._prevPayment = prev['결제금액'] || prev['결제\n금액'] || '';
+      active._prevPayment = totalPayment(prev);
     }
 
     // 다음(미리) 등록이 있으면 메타데이터를 보존한다.
