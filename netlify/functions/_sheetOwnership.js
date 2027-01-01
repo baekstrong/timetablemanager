@@ -1,4 +1,5 @@
-/* global exports */
+/* global exports, require */
+const { splitPaymentRows, MAX_SPLIT_LINES } = require('../../src/utils/splitPayment.js');
 // 수강생 증표로 오는 시트 쓰기는 본인 행만 허용한다(2026-11-04).
 // 수강생 화면이 쓰는 경로: 홀딩 신청·취소(M/N/O/H, 다음 등록 G/H), 보강 종료일 조정(H, 다음 등록 G/H),
 // (본인 행 값은 열별 형식 허용 목록으로만 받는다)
@@ -35,19 +36,49 @@ function parseRowRange(range, defaultSheet) {
   return { sheet, row, c1, c2 };
 }
 
+/** 재등록 계약 동의의 A:R 범위 — 한 줄, 분할결제면 이어지는 여러 줄. 아니면 null */
+function parseNewRowsRange(range) {
+  const m = String(range).match(/^((?:'(?:[^']|'')+'|[^!']+)!)A(\d+):R(\d+)$/);
+  const first = m && parseRowRange(`${m[1]}A${m[2]}:R${m[2]}`);
+  const count = first ? Number(m[3]) - first.row + 1 : 0;
+  return count >= 1 && count <= MAX_SPLIT_LINES ? { sheet: first.sheet, row: first.row, count } : null;
+}
+
 const quote = sheet => `'${sheet.replace(/'/g, "''")}'`;
+
+// 새 줄은 코치가 만든 대기 계약서와 줄 수·B~R 값이 모두 같아야 한다(첫 줄 A는 번호, 이어지는 줄의 A는 빈칸).
+async function checkContractRows(sheet, rows, expectedNewRows, contractRowExists) {
+  const expected = await expectedNewRows(sheet);
+  const same = expected?.length === rows.length && /^\d+$/.test(norm(rows[0][0]))
+    && expected.every((row, i) => rows[i].length <= row.length && row.every((v, c) => (i === 0 && c === 0) || norm(v) === norm(rows[i][c])));
+  if (!same) return '재등록 계약서와 다른 내용은 쓸 수 없습니다';
+  // 계약서가 대기 중인 동안 같은 행을 여러 번 써서 등록을 늘리지 못하게: 이미 그 탭에 같은 재등록(이름·시작일)이 있으면 거부
+  if (await contractRowExists(sheet, expected[0])) return '이미 등록된 재등록입니다';
+  return null;
+}
 
 /**
  * 수강생의 쓰기 요청을 검사한다. 통과면 null, 아니면 거부 사유 문자열.
  * @param {{kind:'values'|'format', items:Array<{range:string, values?:any[][]}>, sheetName?:string}} req
  * @param {string} name 증표의 이름
  * @param {(ranges:string[]) => Promise<any[][]>} readRows 각 'Sheet'!A{r}:R{r}의 행 값(빈 행은 [])
- * @param {(sheet:string) => Promise<any[]|null>} expectedNewRow 이 탭에 대기 중인 본인 재등록 계약의 A:R 값(없으면 null)
+ * @param {(sheet:string) => Promise<any[][]|null>} expectedNewRows 이 탭에 대기 중인 본인 재등록 계약의 A:R 줄들(없으면 null)
  * @param {(sheet:string, expected:any[]) => Promise<boolean>} contractRowExists 그 탭에 같은 재등록 행(B·F·G)이 이미 있는지
  */
-exports.checkStudentWrite = async (req, name, readRows, expectedNewRow = async () => null, contractRowExists = async () => true) => {
+exports.checkStudentWrite = async (req, name, readRows, expectedNewRows = async () => null, contractRowExists = async () => true) => {
   const me = norm(name);
   if (!me || !Array.isArray(req.items) || req.items.length === 0 || req.items.length > 40) return '잘못된 요청';
+  const newRows = req.kind === 'values' && req.items.length === 1 ? parseNewRowsRange(req.items[0].range) : null;
+  if (newRows?.count > 1) {
+    const { sheet, row, count } = newRows;
+    const { values } = req.items[0];
+    if (!ROSTER_SHEET.test(sheet)) return '등록생 목록 탭만 쓸 수 있습니다';
+    if (!Array.isArray(values) || values.length !== count || !values.every(Array.isArray)) return '값 형식이 올바르지 않습니다';
+    if (values.flat().some(looksLikeFormula)) return '수식은 쓸 수 없습니다';
+    const current = await readRows(values.map((_, i) => `${quote(sheet)}!A${row + i}:R${row + i}`));
+    if (values.some((_, i) => (current[i] || []).some(v => norm(v) !== ''))) return '다른 사람의 행은 코치만 바꿀 수 있습니다';
+    return checkContractRows(sheet, values, expectedNewRows, contractRowExists);
+  }
   const parsed = req.items.map(item => ({ ...item, at: parseRowRange(item.range, req.sheetName) }));
   if (parsed.some(p => !p.at)) return '한 행 범위만 쓸 수 있습니다';
   if (parsed.some(p => !ROSTER_SHEET.test(p.at.sheet))) return '등록생 목록 탭만 쓸 수 있습니다';
@@ -75,13 +106,8 @@ exports.checkStudentWrite = async (req, name, readRows, expectedNewRow = async (
     // 빈 행: 재등록 계약 동의. 행 전체가 비어 있고, 코치가 만든 대기 계약서와 B~R이 같아야 한다(A는 번호).
     if (current.every(v => norm(v) === '') && req.kind === 'values' && parsed.length === 1 && p.at.c1 === 0 && p.at.c2 === colIndex(LAST_COLUMN)
       && Array.isArray(p.values) && p.values.length === 1 && norm(p.values[0]?.[1]) === me) {
-      const expected = await expectedNewRow(p.at.sheet);
-      const row = p.values[0];
-      if (!expected || !/^\d+$/.test(norm(row[0])) || !expected.every((v, c) => c === 0 || norm(v) === norm(row[c]))) {
-        return '재등록 계약서와 다른 내용은 쓸 수 없습니다';
-      }
-      // 계약서가 대기 중인 동안 같은 행을 여러 번 써서 등록을 늘리지 못하게: 이미 그 탭에 같은 재등록(이름·시작일)이 있으면 거부
-      if (await contractRowExists(p.at.sheet, expected)) return '이미 등록된 재등록입니다';
+      const denied = await checkContractRows(p.at.sheet, p.values, expectedNewRows, contractRowExists);
+      if (denied) return denied;
       continue;
     }
     return '다른 사람의 행은 코치만 바꿀 수 있습니다';
@@ -94,6 +120,9 @@ exports.contractRow = data => [
   '', data.이름, data.주횟수, data['요일 및 시간'], data.특이사항, '재등록', data.시작날짜, data.종료날짜,
   data.결제금액, data.결제일, data.결제유무, data.결제방식, data['홀딩 사용여부'], '', '', data.핸드폰, data.성별, data.직업,
 ];
+
+/** 계약서 전체 줄: 등록 행 + 분할결제로 이어 적는 줄 */
+exports.contractRows = data => [exports.contractRow(data), ...splitPaymentRows(data)];
 
 exports.parseRowRange = parseRowRange;
 

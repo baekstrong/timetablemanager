@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url';
 const API = 'https://api.netlify.com/api/v1';
 const SITE_NAME = 'strengthschool';
 const RUNTIME = 'nodejs22.x';
-export const ALLOWED = ['push'];
+export const ALLOWED = ['push', 'sheets'];
 
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { getPendingContractForStudent, agreeToContract } from '../services/firebaseService';
 import { readSheetData, writeSheetData, formatCellsAsync } from '../services/googleSheetsService';
 import { CONTRACT_TITLE, TRAINING_RULES, VALID_SESSION_COUNTS, GUARANTEES, RISK_NOTICE, SIGNATURE_STATEMENT } from '../data/contractTerms';
+import { contractPaymentText, splitPaymentRows } from '../utils/splitPayment';
 import './ContractView.css';
 
 // YYMMDD → YYYY-MM-DD 표시용
@@ -91,7 +92,9 @@ const ContractView = ({ user, onBack, onAgreed }) => {
             ];
 
             // 3. 시트의 빈 행에 직접 기록 (행 삽입 없음 → 우측 집계 블록 T~AH 위치 유지)
-            await writeSheetData(`${targetSheet}!A${targetRow}:R${targetRow}`, [rowData]);
+            // 분할결제면 나머지 결제 줄까지 한 번에 쓴다. 서버(_sheetOwnership)가 계약서와 줄 수·값을 대조한다.
+            const sheetRows = [rowData, ...splitPaymentRows(registrationData)];
+            await writeSheetData(`${targetSheet}!A${targetRow}:R${targetRow + sheetRows.length - 1}`, sheetRows);
             const appendedRow = targetRow;
 
             // 4. 서식 적용 (재등록이므로 주황색 없음, 미결제만 빨간색)
@@ -145,6 +148,7 @@ const ContractView = ({ user, onBack, onAgreed }) => {
     }
 
     const rd = contract.registrationData;
+    const paymentText = contractPaymentText(rd);
 
     return (
         <div className="contract-view-container">
@@ -189,13 +193,11 @@ const ContractView = ({ user, onBack, onAgreed }) => {
                         </div>
                         <div className="contract-info-row">
                             <span className="contract-info-label">결제금액</span>
-                            <span className="contract-info-value">
-                                {rd.결제금액 ? `${rd.결제금액}만원` : '-'}
-                            </span>
+                            <span className="contract-info-value">{paymentText.amount}</span>
                         </div>
                         <div className="contract-info-row">
                             <span className="contract-info-label">결제방식</span>
-                            <span className="contract-info-value">{rd.결제방식 || '-'}</span>
+                            <span className="contract-info-value">{paymentText.method}</span>
                         </div>
                     </div>
                 </div>

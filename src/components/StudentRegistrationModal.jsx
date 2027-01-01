@@ -19,6 +19,7 @@ import { formatEntranceDate } from '../utils/dateUtils';
 import { defaultRegistrationSheet } from '../utils/registrationTargetSheet';
 import { nextClassDayAfter } from '../utils/registrationStartDate';
 import { REGISTRATION_MONTH_OPTIONS, firstRenewalAmount, previousRegistrationMonths, renewalMonthsFields, unusedHoldingStatus } from '../utils/renewalMonths';
+import { MAX_SPLIT_LINES, PAYMENT_METHODS, SPLIT_METHOD, resolvePayment, splitPaymentRows, splitRemainder, totalPayment } from '../utils/splitPayment';
 import { stripContractChange } from '../utils/contractChange';
 import { db } from '../config/firebase';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
@@ -63,6 +64,8 @@ const convertYYMMDDtoDate = (yymmdd) => {
     const day = parseInt(yymmdd.slice(4, 6));
     return new Date(year, month, day);
 };
+
+const EMPTY_SPLIT_LINES = [{ 방식: '', 금액: '' }, { 방식: '', 금액: '' }];
 
 const DAY_MAP = { '월': 1, '화': 2, '수': 3, '목': 4, '금': 5 };
 
@@ -197,6 +200,13 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
         직업: '',
         비밀번호: ''
     });
+
+    // 분할결제(재등록 전용): 낸 순서대로 한 줄씩. 마지막 줄 금액은 나머지로 자동 계산한다.
+    const [splitLines, setSplitLines] = useState(EMPTY_SPLIT_LINES);
+    const isSplit = form.결제방식 === SPLIT_METHOD;
+    const splitRest = isSplit ? splitRemainder(form.결제금액, splitLines) : null;
+    const changeSplitLine = (index, field, value) => setSplitLines(prev =>
+        prev.map((line, i) => (i === index ? { ...line, [field]: value } : line)));
 
     // 시트 목록 & 공휴일 로드
     useEffect(() => {
@@ -375,7 +385,11 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
     const changeRegistrationType = (type) => {
         if (type === registrationType) return;
         setRegistrationType(type);
-        setForm(prev => ({ ...prev, ...renewalMonthsFields(type === 'new' ? 1 : renewPrevMonths ?? 1) }));
+        setForm(prev => ({
+            ...prev,
+            ...renewalMonthsFields(type === 'new' ? 1 : renewPrevMonths ?? 1),
+            ...(prev.결제방식 === SPLIT_METHOD ? { 결제방식: '' } : {}),
+        }));
     };
 
     const confirmMonthsSelected = () => {
@@ -423,7 +437,7 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                     성별: getStudentField(result.student, '성별') || '',
                     직업: getStudentField(result.student, '직업') || '',
                     ...renewalMonthsFields(prevMonths),
-                    결제금액: (isFirstRenewal && firstRenewalAmount(weeklyFrequency, prevMonths)) || getStudentField(result.student, '결제금액') || '',
+                    결제금액: (isFirstRenewal && firstRenewalAmount(weeklyFrequency, prevMonths)) || totalPayment(result.student),
                     시작날짜: autoStartDate,
                 }));
                 alert(`${result.foundSheetName}에서 정보를 불러왔습니다.\n${prevMonths ? `직전 등록: ${prevMonths}개월` : '직전 등록 개월 수를 알 수 없습니다. 등록개월수를 직접 선택해주세요.'}`);
@@ -448,6 +462,11 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
             return;
         }
         if (!confirmMonthsSelected()) return;
+        const payment = resolvePayment(form, splitLines);
+        if (payment.error) {
+            alert(payment.error);
+            return;
+        }
         // 신규 등록은 로그인 계정 생성을 위해 비밀번호 필수
         if (registrationType === 'new' && !form.비밀번호.trim()) {
             alert('신규 등록은 로그인 비밀번호를 입력해야 합니다.');
@@ -547,10 +566,10 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                 registrationType === 'new' ? '신규' : '재등록',              // F: 신규/재등록
                 startDateYYMMDD,                                             // G: 시작날짜
                 form.종료날짜,                                               // H: 종료날짜
-                form.결제금액,                                               // I: 결제금액
+                payment.결제금액,                                            // I: 결제금액
                 결제일YYMMDD,                                                // J: 결제일
                 form.결제유무,                                               // K: 결제유무
-                form.결제방식,                                               // L: 결제방식
+                payment.결제방식,                                            // L: 결제방식
                 form['홀딩 사용여부'],                                       // M: 홀딩 사용여부
                 '',                                                          // N: 홀딩 시작일
                 '',                                                          // O: 홀딩 종료일
@@ -559,7 +578,9 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                 form.직업                                                    // R: 직업
             ];
 
-            await writeSheetData(`${targetSheet}!A${nextSheetRow}:R${nextSheetRow}`, [rowData]);
+            // 분할결제면 나머지 결제를 바로 아래 줄에 한 번에 이어 적는다.
+            const sheetRows = [rowData, ...splitPaymentRows({ 분할결제: payment.분할결제, 결제일: 결제일YYMMDD, 결제유무: form.결제유무 })];
+            await writeSheetData(`${targetSheet}!A${nextSheetRow}:R${nextSheetRow + sheetRows.length - 1}`, sheetRows);
 
             // 신규 등록: 로그인 계정 생성
             if (registrationType === 'new') {
@@ -625,7 +646,7 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                     occupation: form.직업 || '',
                     weeklyFrequency: parseInt(form.주횟수),
                     scheduleString: form['요일 및 시간'],
-                    paymentMethod: form.결제방식 || '',
+                    paymentMethod: payment.결제방식 || '',
                     registeredByCoach: true,
                     approvedAt: new Date()
                 };
@@ -716,6 +737,11 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
             return;
         }
         if (!confirmMonthsSelected()) return;
+        const payment = resolvePayment(form, splitLines);
+        if (payment.error) {
+            alert(payment.error);
+            return;
+        }
 
         setSubmitting(true);
         try {
@@ -746,10 +772,11 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                     특이사항: finalNotes,
                     시작날짜: startDateYYMMDD,
                     종료날짜: form.종료날짜,
-                    결제금액: form.결제금액,
+                    결제금액: payment.결제금액,
                     결제일: 결제일YYMMDD,
                     결제유무: form.결제유무,
-                    결제방식: form.결제방식,
+                    결제방식: payment.결제방식,
+                    ...(payment.분할결제.length ? { 분할결제: payment.분할결제 } : {}),
                     '홀딩 사용여부': form['홀딩 사용여부'],
                     핸드폰: form.핸드폰,
                     성별: form.성별,
@@ -1039,13 +1066,45 @@ const StudentRegistrationModal = ({ onClose, onSuccess, initialRenewalName, init
                         <label>결제방식</label>
                         <select value={form.결제방식} onChange={(e) => handleChange('결제방식', e.target.value)}>
                             <option value="">선택</option>
-                            <option value="카드">카드</option>
-                            <option value="계좌">계좌</option>
-                            <option value="제로페이">제로페이</option>
-                            <option value="네이버">네이버</option>
+                            {PAYMENT_METHODS.map(method => <option key={method} value={method}>{method}</option>)}
+                            {registrationType === 'renew' && <option value={SPLIT_METHOD}>분할결제</option>}
                         </select>
                     </div>
                 </div>
+
+                {isSplit && (
+                    <div className="reg-split">
+                        <div className="reg-split-title">나눠서 낸 금액 (만원)</div>
+                        {splitLines.map((line, i) => {
+                            const isLast = i === splitLines.length - 1;
+                            return (
+                                <div className="reg-split-row" key={i}>
+                                    <select aria-label={`${i + 1}번째 결제방식`} value={line.방식} onChange={(e) => changeSplitLine(i, '방식', e.target.value)}>
+                                        <option value="">결제방식</option>
+                                        {PAYMENT_METHODS.map(method => <option key={method} value={method}>{method}</option>)}
+                                    </select>
+                                    {isLast ? (
+                                        <div className={`reg-split-rest${splitRest !== null && splitRest <= 0 ? ' invalid' : ''}`} aria-live="polite">
+                                            {splitRest === null ? '자동 계산' : `${splitRest} (나머지)`}
+                                        </div>
+                                    ) : (
+                                        <input type="text" inputMode="decimal" aria-label={`${i + 1}번째 결제금액`} placeholder="예: 20"
+                                            value={line.금액} onChange={(e) => changeSplitLine(i, '금액', e.target.value)} />
+                                    )}
+                                    {splitLines.length > 2 && (
+                                        <button type="button" className="reg-split-remove" aria-label={`${i + 1}번째 결제 빼기`}
+                                            onClick={() => setSplitLines(prev => prev.filter((_, index) => index !== i))}>✕</button>
+                                    )}
+                                </div>
+                            );
+                        })}
+                        {splitLines.length < MAX_SPLIT_LINES && (
+                            <button type="button" className="reg-split-add"
+                                onClick={() => setSplitLines(prev => [...prev, { 방식: '', 금액: '' }])}>+ 결제 추가</button>
+                        )}
+                        <div className="field-hint">같은 카드 결제라도 카드가 다르면 줄을 나눠 적으세요. 시트에는 한 줄씩 기록됩니다.</div>
+                    </div>
+                )}
 
                 {/* 결제일 */}
                 <div className="reg-field-group">

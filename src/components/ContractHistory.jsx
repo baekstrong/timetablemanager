@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getContractHistory, cancelContract } from '../services/firebaseService';
 import { CONTRACT_TITLE, TRAINING_RULES, VALID_SESSION_COUNTS, GUARANTEES, RISK_NOTICE, SIGNATURE_STATEMENT } from '../data/contractTerms';
+import { contractPaymentText } from '../utils/splitPayment';
 import './ContractHistory.css';
 
 const formatYYMMDD = (yymmdd) => {
@@ -119,11 +120,11 @@ const ContractHistory = ({ studentName, isCoach, onClose, loadHistory = getContr
                                             </div>
                                             <div className="ch-detail-row">
                                                 <span>결제금액</span>
-                                                <span>{rd.결제금액 ? `${rd.결제금액}만원` : '-'}</span>
+                                                <span>{contractPaymentText(rd).amount}</span>
                                             </div>
                                             <div className="ch-detail-row">
                                                 <span>결제방식</span>
-                                                <span>{rd.결제방식 || '-'}</span>
+                                                <span>{contractPaymentText(rd).method}</span>
                                             </div>
                                             <div className="ch-detail-row">
                                                 <span>생성일</span>
