@@ -3,7 +3,7 @@ import { weekDateToISO } from '../../utils/scheduleUtils';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { PERIODS, DAYS, MAX_CAPACITY } from '../../data/mockData';
 import { readCoachNotes, saveCoachNote, readReviewRequests, markReviewRequested, confirmStudentPayment } from './todayService';
-import { attendingNames, lessonRefreshId, buildCoachTaskGroups, buildNewWaitlistGroup } from './todayModel';
+import { attendingNames, lessonRefreshId, buildCoachTaskGroups, buildNewWaitlistGroup, paymentDefaults, PAYMENT_METHODS } from './todayModel';
 import { orderWaitlist } from '../../utils/coachWaitlistEntry';
 import { CoachToday, ActionButton } from './TodayViews';
 import ReviewModal from './ReviewModal';
@@ -21,8 +21,8 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
     const [busy, setBusy] = useState(false);
     const [renewal, setRenewal] = useState(null);
     const [payment, setPayment] = useState(null);
-    const [paymentDate, setPaymentDate] = useState(() => new Date().toLocaleDateString('sv-SE'));
-    const [method, setMethod] = useState('카드');
+    const [paymentDate, setPaymentDate] = useState('');
+    const [method, setMethod] = useState('');
     const refreshRef = useRef(refresh);
     useEffect(() => { refreshRef.current = refresh; }, [refresh]);
     useEffect(() => {
@@ -121,11 +121,17 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
     const onAction = item => {
         setError('');
         if (item.type === 'renewal') setRenewal(item.name);
-        else if (item.type === 'payment') setPayment(item.student);
+        else if (item.type === 'payment') openPayment(item.student);
         else if (item.type === 'review') void markReview(item.name);
         // 승인은 신규 화면의 기존 '수강 승인' 창(시간표·입학반 선택 → 시트·계정·문자)을 그대로 연다.
         else if (item.type === 'newWaitlist') onNavigate('newstudents', { filter: 'waitlist', approveId: item.regId });
     };
+    function openPayment(student) {
+        const defaults = paymentDefaults(student);
+        setPaymentDate(defaults.date);
+        setMethod(defaults.method);
+        setPayment(student);
+    }
     async function markReview(name) {
         if (!confirm(`${name}님에게 리뷰를 부탁하셨나요?\n확인을 누르면 이 수강생의 리뷰 부탁은 다시 표시되지 않습니다.`)) return;
         try {
@@ -148,7 +154,7 @@ export default function CoachHome({ user, freeWorkoutByDate = {}, hasNewPostNoti
     return <>
         {error && <p className="today-error" role="alert">{error}</p>}
         <CoachToday sentContracts={<SentContracts />} scheduleTransferCount={core.weekWaitlist.filter(item => ['waiting', 'notified'].includes(item.status)).length} scheduleTransfers={scheduleTransfers} user={user} hasNewPostNotification={hasNewPostNotification} onRefresh={refresh} refreshedAt={refreshedAt} refreshing={refreshing} refreshMessage={refreshMessage} freeWorkout={freeWorkout} dateLabel={now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })} lessons={lessons} minutes={minutes} taskGroups={groups} notes={notes} onAction={onAction} notesReady={notesReady} onSaveNote={saveNote} onNavigate={onNavigate} />
-        {payment && <ReviewModal title={`${payment['이름']} · 결제 확인`} busy={busy} onClose={() => setPayment(null)}><p>{payment['요일 및 시간']} · {payment['결제금액']}만원</p><label className="today-field">결제일<input type="date" value={paymentDate} onChange={event => setPaymentDate(event.target.value)} /></label><label className="today-field">결제 방식<select value={method} onChange={event => setMethod(event.target.value)}>{['카드', '네이버', '제로페이', '계좌'].map(value => <option key={value}>{value}</option>)}</select></label>{error && <p role="alert">{error}</p>}<ActionButton primary disabled={busy || !paymentDate} onClick={savePayment}>{busy ? '저장 중…' : '결제 완료로 저장'}</ActionButton></ReviewModal>}
+        {payment && <ReviewModal title={`${payment['이름']} · 결제 확인`} busy={busy} onClose={() => setPayment(null)}><p>{payment['요일 및 시간']} · {payment['결제금액']}만원</p><label className="today-field">결제일<input type="date" value={paymentDate} onChange={event => setPaymentDate(event.target.value)} /></label><label className="today-field">결제 방식<select value={method} onChange={event => setMethod(event.target.value)}>{PAYMENT_METHODS.map(value => <option key={value}>{value}</option>)}</select></label>{error && <p role="alert">{error}</p>}<ActionButton primary disabled={busy || !paymentDate} onClick={savePayment}>{busy ? '저장 중…' : '결제 완료로 저장'}</ActionButton></ReviewModal>}
         {renewal && <Suspense fallback={<p role="status">등록 화면을 불러오는 중…</p>}><StudentRegistrationModal initialRenewalName={renewal} onClose={() => setRenewal(null)} onSuccess={async () => { setRenewal(null); await refresh(); }} /></Suspense>}
     </>;
 }

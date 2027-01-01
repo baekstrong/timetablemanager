@@ -120,3 +120,10 @@ export function buildNewWaitlistGroup({ waitlist = [], occupancy = {}, disabledC
     }).sort((a, b) => Number(b.seatOpen) - Number(a.seatOpen) || a.order - b.order);
     return { id: 'newWaitlist', title: '신규 대기(만석)', items };
 }
+
+export const PAYMENT_METHODS = ['카드', '네이버', '제로페이', '계좌'];
+/** 결제 확인 창을 열 때마다 새로 정하는 기본값: 결제일은 오늘, 방식은 그 등록의 시트 L열(빈칸이면 카드). */
+export const paymentDefaults = (student, now = new Date()) => {
+    const method = String(student?.['결제방식'] || '').trim();
+    return { date: now.toLocaleDateString('sv-SE'), method: PAYMENT_METHODS.includes(method) ? method : '카드' };
+};
