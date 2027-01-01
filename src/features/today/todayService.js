@@ -1,6 +1,7 @@
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { readSheetData, writeSheetData } from '../../services/googleSheetsService';
+import { PAYMENT_METHODS } from './todayModel';
 
 // Same protected document used by training-log. Never import/load this from student UI.
 export async function readCoachNotes() {
@@ -32,7 +33,7 @@ export async function confirmStudentPayment(student, date, method) {
     const row = student._rowIndex + 3;
     const parsedDate = new Date(`${date}T00:00:00Z`);
     const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === date;
-    if (!sheet || !Number.isInteger(student._rowIndex) || student._rowIndex < 0 || !validDate || !['카드', '네이버', '제로페이', '계좌'].includes(method)) {
+    if (!sheet || !Number.isInteger(student._rowIndex) || student._rowIndex < 0 || !validDate || !PAYMENT_METHODS.includes(method)) {
         throw new Error('등록 위치 또는 결제 정보를 확인할 수 없습니다. 새로고침해주세요.');
     }
     const [fresh] = await readSheetData(`${sheet}!B${row}:L${row}`);
