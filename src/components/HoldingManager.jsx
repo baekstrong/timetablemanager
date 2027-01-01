@@ -342,12 +342,12 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
         );
     };
 
-    const getDateRequestError = date => {
+    const getDateRequestError = (date, latest = { holdings: allHoldings, absences }) => {
         if (isLoading || requestDataState !== 'ready') return '수업 정보를 확인한 뒤 다시 선택해주세요.';
         return getHoldingRequestDateError({
             date, classInfo: getClassInfo(date), requestType,
             holiday: date && (isHoliday(date) || coachHolidays[formatLocalDate(date)]),
-            holdings: allHoldings, absences, agreedAbsences,
+            ...latest, agreedAbsences,
         });
     };
 
@@ -406,6 +406,12 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
         }
     };
 
+    // 저장은 이미 끝났으므로 다시 읽기 실패를 신청 실패로 알리지 않는다. 대신 추가 신청을 막는다.
+    const reloadAfterSave = (read, apply) => read(user.username).then(apply).catch(error => {
+        console.error('저장 후 내역 다시 읽기 실패:', error);
+        setRequestDataState('error');
+    });
+
     // 홀딩 신청 핸들러
     const handleSubmit = async () => {
         // 조회 화면은 확인 단계까지만 제공한다. UI를 거치지 않은 호출도 저장하지 않는다.
@@ -423,13 +429,26 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
         try {
             const sortedDates = [...selectedDates].sort();
 
+            // 화면을 연 뒤 다른 기기 등에서 먼저 신청했을 수 있어 저장 직전에 서버 기록으로 다시 본다.
+            const [makeups, holdings, latestAbsences] = await Promise.all([
+                getActiveMakeupRequests(user.username), getHoldingsByStudent(user.username), getAbsencesByStudent(user.username),
+            ]);
+            const takenError = sortedDates.map(parseHoldingDate).map(date => getDateRequestError(date, {
+                holdings, absences: latestAbsences, classInfo: getHoldingClass(date, studentData, makeups) || getExtensionInfo(date),
+            })).find(Boolean);
+            if (takenError) {
+                setAllHoldings(holdings);
+                setAbsences(latestAbsences);
+                setActiveMakeups(makeups);
+                setSelectedDates([]);
+                throw new Error(takenError);
+            }
+
             if (requestType === 'holding') {
                 // 홀딩 신청 - Firebase에 저장
                 const startDate = sortedDates[0];
                 const endDate = sortedDates[sortedDates.length - 1];
 
-                // 종료일 계산에 필요한 보강 기록부터 읽는다. 실패하면 아무것도 저장하지 않는다.
-                const makeups = await getActiveMakeupRequests(user.username);
                 const createdHolding = await createHoldingRequest(user.username, startDate, endDate, sortedDates);
                 createdHoldingId = createdHolding?.id || null;
 
@@ -449,7 +468,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                 const endDateObj = parseLocalDate(endDate);
                 // 기존 홀딩 목록을 전달하여 종료일 계산에 포함
                 const holidaysArray = Object.entries(coachHolidays).map(([date, reason]) => ({ date, reason }));
-                await requestHolding(user.username, startDateObj, endDateObj, allHoldings, holidaysArray, makeups, targetRegistration, originalDatesOf(makeups));
+                await requestHolding(user.username, startDateObj, endDateObj, holdings, holidaysArray, makeups, targetRegistration, originalDatesOf(makeups));
                 sheetsUpdated = true;
                 if (createdHoldingId) await markHoldingSheetsApplied(createdHoldingId).catch(() => {});
 
@@ -461,11 +480,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                 alert(`홀딩 신청이 완료되었습니다.\n기간: ${startDate} ~ ${endDate}${cancelledWaits ? `\n\n홀딩한 수업의 보강 대기 ${cancelledWaits}건은 자동으로 취소되었습니다.` : ''}`);
 
                 // 리로드 2개는 서로 결과를 안 쓴다 → 병렬 (alert 이후 대기 시간)
-                const [holdings] = await Promise.all([
-                    getHoldingsByStudent(user.username),
-                    refreshStudentData(),
-                ]);
-                setAllHoldings(holdings);
+                await Promise.all([reloadAfterSave(getHoldingsByStudent, setAllHoldings), refreshStudentData()]);
             } else {
                 // 결석 신청 - 날짜별로 독립된 문서 생성이라 직렬로 기다릴 이유가 없다
                 await Promise.all(sortedDates.map(date => createAbsenceRequest(user.username, date)));
@@ -473,8 +488,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                 alert(`결석 신청이 완료되었습니다.\n날짜: ${sortedDates.join(', ')}`);
 
                 // Reload data
-                const [absenceList] = await Promise.all([getAbsencesByStudent(user.username), refreshStudentData()]);
-                setAbsences(absenceList);
+                await Promise.all([reloadAfterSave(getAbsencesByStudent, setAbsences), refreshStudentData()]);
             }
 
             // 빠진 자리의 보강 대기자 알림 — 실패해도 신청 자체에는 영향이 없고, 이미 완료
@@ -538,8 +552,8 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
         setIsSubmitting(true);
         try {
             await cancelAbsence(absence.id);
-            const [updated] = await Promise.all([getAbsencesByStudent(user.username), refreshStudentData()]);
-            setAbsences(updated);
+            setAbsences(absences.filter(item => item.id !== absence.id));
+            await Promise.all([reloadAfterSave(getAbsencesByStudent, setAbsences), refreshStudentData()]);
             alert('결석이 취소되었습니다.');
         } catch (error) {
             alert('취소 실패: ' + error.message);
@@ -745,7 +759,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                                                             borderRadius: '6px',
                                                             fontSize: '13px'
                                                         }}>
-                                                            수업 시작됨
+                                                            {requestDataState === 'ready' ? '수업 시작됨' : '확인 필요'}
                                                         </span>
                                                     )}
                                                 </div>
@@ -817,7 +831,7 @@ const HoldingManager = ({ user, studentData, isLoading, initialDate = '', onBack
                                                             borderRadius: '6px',
                                                             fontSize: '13px'
                                                         }}>
-                                                            수업 시작됨
+                                                            {requestDataState === 'ready' ? '수업 시작됨' : '확인 필요'}
                                                         </span>
                                                     )}
                                                 </div>

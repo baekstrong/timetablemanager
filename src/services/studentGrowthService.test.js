@@ -11,7 +11,7 @@ vi.mock('firebase/firestore', async original => ({
     query: (collection, ...constraints) => ({ ...collection, constraints }),
     where: (field, operator, value) => ({ field, operator, value }),
     serverTimestamp: () => 'mock-timestamp',
-    getDoc: mocks.getDoc, getDocs: mocks.getDocs, updateDoc: mocks.updateDoc,
+    getDoc: mocks.getDoc, getDocs: mocks.getDocs, getDocsFromServer: mocks.getDocs, updateDoc: mocks.updateDoc,
     setDoc: mocks.setDoc, runTransaction: mocks.runTransaction,
 }));
 

@@ -40,20 +40,19 @@ const StudentInfo = ({ user, studentData, isLoading = false, isImpersonating = f
         const loadData = async () => {
             if (!user) return;
             setLoading(true);
-            try {
-                const [makeups, holdings, holidays] = await Promise.all([
-                    getActiveMakeupRequests(user.username),
-                    getHoldingHistory(user.username),
-                    getHolidays()
-                ]);
-                setActiveMakeups(makeups.filter(m => m.status === 'active'));
-                setHoldingHistory(holdings.filter(h => h.status !== 'cancelled'));
-                setFirebaseHolidays(holidays || []);
-            } catch (error) {
-                console.error('데이터 조회 실패:', error);
-            } finally {
-                setLoading(false);
-            }
+            // 하나가 실패해도 받은 것은 쓴다. 휴일까지 버리면 남은 횟수가 틀리게 보인다.
+            const [makeups, holdings, holidays] = (await Promise.allSettled([
+                getActiveMakeupRequests(user.username),
+                getHoldingHistory(user.username),
+                getHolidays()
+            ])).map(result => {
+                if (result.status === 'rejected') console.error('데이터 조회 실패:', result.reason);
+                return result.value || [];
+            });
+            setActiveMakeups(makeups.filter(m => m.status === 'active'));
+            setHoldingHistory(holdings.filter(h => h.status !== 'cancelled'));
+            setFirebaseHolidays(holidays);
+            setLoading(false);
         };
         loadData();
     }, [user, getActiveMakeupRequests, getHoldingHistory, getHolidays]);

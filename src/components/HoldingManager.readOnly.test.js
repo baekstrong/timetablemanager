@@ -48,11 +48,11 @@ const textOf = node => {
     if (React.isValidElement(node)) return textOf(node.props.children);
     return typeof node === 'string' || typeof node === 'number' ? String(node) : '';
 };
-const render = ({ readOnly, requestType = 'holding', selectedDates = ['2026-09-17'], holdings = [], absences = [], notes = '' } = {}) => {
+const render = ({ readOnly, requestType = 'holding', selectedDates = ['2026-09-17'], holdings = [], absences = [], notes = '', dataState = 'ready' } = {}) => {
     harness.setters = [];
     // requestType, dates, submitting, confirmation, holdings, absences, holidays,
     // makeups, loading state, calendar year/month의 로딩 완료 상태.
-    harness.states = [requestType, selectedDates, false, true, holdings, absences, {}, [], 'ready', 2026, 8];
+    harness.states = [requestType, selectedDates, false, true, holdings, absences, {}, [], dataState, 2026, 8];
     const services = servicesForTest();
     const tree = HoldingManager({ user: { username: '검토 수강생' }, studentData: { ...studentData, 특이사항: notes }, initialDate: '2026-09-17', services, readOnly });
     return { services, nodes: elements(tree) };
@@ -189,5 +189,67 @@ describe('홀딩·결석 조회 전용 화면', () => {
         await vi.runAllTimersAsync();
         await button(nodes, '취소').props.onClick();
         expectNoWrites(services);
+    });
+
+    // 2027-01-01: 화면을 연 뒤 다른 기기에서 먼저 신청하거나, 끊긴 채 화면을 열어 내역이 비어 보이면 두 번 저장됐다
+    it.each([
+        ['holding', 'getHoldingsByStudent', { id: 'h', startDate: '2026-09-17', endDate: '2026-09-17', holdingDates: ['2026-09-17'] }],
+        ['absence', 'getHoldingsByStudent', { id: 'h', startDate: '2026-09-17', endDate: '2026-09-17', holdingDates: ['2026-09-17'] }],
+        ['holding', 'getAbsencesByStudent', { id: 'a', date: '2026-09-17', status: 'active' }],
+        ['absence', 'getAbsencesByStudent', { id: 'a', date: '2026-09-17', status: 'active' }],
+    ])('화면에는 없지만 서버에 이미 있는 신청이면 %s을 저장하지 않는다 (%s)', async (requestType, read, existing) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { services, nodes } = render({ requestType });
+        services[read].mockResolvedValue([existing]);
+        button(nodes, '신청 확정').props.onClick();
+        await vi.runAllTimersAsync();
+        expectNoWrites(services);
+        expect(alert.mock.calls.at(-1)[0]).toContain('이미');
+        expect(harness.setters[1]).toHaveBeenCalledWith([]); // 고른 날짜를 비운다
+    });
+
+    it.each(['holding', 'absence'])('다른 기기에서 이미 다른 날로 옮긴 수업이면 %s을 저장하지 않는다', async requestType => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { services, nodes } = render({ requestType });
+        services.getActiveMakeupRequests.mockResolvedValue([{ id: 'm', status: 'active', originalClass: { date: '2026-09-17', day: '목', period: 5 }, makeupClass: { date: '2026-09-18', day: '금', period: 4 } }]);
+        button(nodes, '신청 확정').props.onClick();
+        await vi.runAllTimersAsync();
+        expectNoWrites(services);
+    });
+
+    it('다른 기기에서 먼저 한 홀딩까지 넘겨 종료일을 계산한다', async () => {
+        const { services, nodes } = render();
+        const other = { id: 'h', startDate: '2026-09-08', endDate: '2026-09-08', holdingDates: ['2026-09-08'] };
+        services.getHoldingsByStudent.mockResolvedValue([other]);
+        button(nodes, '신청 확정').props.onClick();
+        await vi.runAllTimersAsync();
+        expect(harness.requestHolding.mock.calls[0][3]).toEqual([other]);
+    });
+
+    it.each([['holding', 'getHoldingsByStudent'], ['absence', 'getAbsencesByStudent']])('%s을 저장한 뒤 다시 읽기만 실패하면 실패로 알리지 않고 추가 신청만 막는다', async (requestType, read) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { services, nodes } = render({ requestType });
+        services[read].mockResolvedValueOnce([]).mockRejectedValue(new Error('연결 끊김'));
+        button(nodes, '신청 확정').props.onClick();
+        await vi.runAllTimersAsync();
+        const messages = alert.mock.calls.map(([message]) => message).join('\n');
+        expect(messages).toContain('완료되었습니다');
+        expect(messages).not.toContain('실패');
+        expect(services.cancelHolding).not.toHaveBeenCalled();
+        expect(harness.setters[8]).toHaveBeenCalledWith('error');
+        expect(services.onSeatsFreedForDates).toHaveBeenCalledOnce();
+    });
+
+    it('결석을 취소한 뒤 다시 읽기만 실패해도 취소한 결석을 목록에서 빼고, 남은 신청을 수업 시작됨으로 잘못 보이지 않는다', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const absences = [{ id: 'a', date: '2026-09-22' }, { id: 'b', date: '2026-09-24' }];
+        const { services, nodes } = render({ absences });
+        services.getAbsencesByStudent.mockRejectedValue(new Error('연결 끊김'));
+        await button(nodes, '취소').props.onClick();
+        expect(harness.setters[5]).toHaveBeenCalledWith([absences[1]]);
+        expect(alert.mock.calls.at(-1)[0]).toBe('결석이 취소되었습니다.');
+        const shown = textOf(render({ absences: [absences[1]], dataState: 'error' }).nodes[0]);
+        expect(shown).toContain('확인 필요');
+        expect(shown).not.toContain('수업 시작됨');
     });
 });

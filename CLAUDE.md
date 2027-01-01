@@ -611,6 +611,9 @@ React → googleSheetsService.js → [프로덕션] netlify/functions/sheets.js
 - 배너 각 줄의 **`확인함` 버튼**(`markHoldingSheetsApplied`로 `true` 마크)을 빼지 말 것. 시트 쓰기는 성공했는데 마크만 실패하면(마지막 write 직전 네트워크 끊김) 고칠 게 없는 경고가 영영 남고, 그런 게 쌓이면 코치가 배너 자체를 무시하게 돼 진짜 유실을 놓친다. 오클릭으로 진짜 유실이 숨지 않도록 `confirm`으로 한 번 막는다.
 - **자동 재반영은 일부러 안 넣었다** — 시트 쓰기는 성공했는데 플래그 쓰기만 실패한 경우 재시도하면 홀딩이 2회로 중복 계산된다(M열 `O(2/2)`, 종료일 과연장). 헛경보가 조용한 유실보다 낫다는 판단.
 - 별개로 **같은 기간 홀딩이 Firestore에 2~3건 쌓인 중복 신청**도 관측된다(느려서 껐다 켜고 재신청한 흔적). 시트는 1회만 반영되므로 시트 기준으로는 정상이지만, 학생 화면 내역과 잔여 횟수 계산에는 영향이 있다.
+- **같은 날 홀딩·같은 수업 보강이 두 번 저장되던 것 (2027-01-01)**: `firebaseService.queryDocs`는 `getDocsFromServer`로 읽는다. `getDocs`는 연결이 끊기면 오류 대신 빈 결과를 줘 '내역 없음'으로 오해하므로 **되돌리지 말 것.** 홀딩·결석(`HoldingManager.handleSubmit`)과 보강(신청·대기→보강·자리 수락, `assertMakeupStillAllowed`)은 저장 직전에 서버 기록으로 다시 확인한다.
+  - 저장한 **뒤** 다시 읽기가 실패하면 신청 실패로 알리지 않고 추가 신청만 잠근다(`reloadAfterSave`·`settleReloads`). 실패라고 알리면 다시 눌러 2건이 된다. 저장 뒤 읽기를 새로 넣을 때도 이것을 쓴다.
+  - 이 조회들은 끊기면 오류를 던지므로, 새로 쓰는 화면은 오류를 '없음'과 구분해 보여줘야 한다. 회귀 `serverOnlyReads.test.js`·`HoldingManager.readOnly.test.js`·`studentDataAvailability.test.js`·`contractLoadFailure.test.js`.
 - 느린 게 근본 원인이었으므로 두 갈래로 대응한다: **속도**는 `findStudentInSheets` 일괄 읽기(주의사항 13번), **행동**은 제출 중 `isSubmitting` 전체화면 오버레이의 "앱을 끄지 마세요" 경고. 오버레이를 지우거나 버튼 비활성화만으로 되돌리지 말 것 — 학생이 기다려야 하는 이유를 알아야 안 끈다.
 
 ### 진행 중 시간표 변경의 종료일 (2026-11-12)

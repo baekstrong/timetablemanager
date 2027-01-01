@@ -19,19 +19,24 @@ const ContractView = ({ user, onBack, onAgreed }) => {
     const [loading, setLoading] = useState(true);
     const [agreed, setAgreed] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
+        let alive = true;
         const loadContract = async () => {
             try {
                 const c = await getPendingContractForStudent(user.username);
-                setContract(c);
+                if (alive) { setContract(c); setLoadFailed(false); }
             } catch (err) {
                 console.error('계약서 로드 실패:', err);
+                if (alive) setLoadFailed(true);
             }
-            setLoading(false);
+            if (alive) setLoading(false);
         };
         loadContract();
-    }, [user.username]);
+        return () => { alive = false; };
+    }, [user.username, attempt]);
 
     const handleAgree = async () => {
         if (!agreed) {
@@ -142,7 +147,13 @@ const ContractView = ({ user, onBack, onAgreed }) => {
                         뒤로가기
                     </button>
                 </div>
-                <div className="contract-empty">대기 중인 계약서가 없습니다.</div>
+                {/* 못 불러온 것을 '없음'으로 보여주면 도착한 계약서를 못 찾는다 */}
+                {loadFailed ? (
+                    <div className="contract-empty" role="alert">
+                        <p>계약서를 불러오지 못했어요. 인터넷 연결을 확인해주세요.</p>
+                        <button className="contract-agree-btn" style={{ marginTop: '1rem' }} onClick={() => { setLoading(true); setAttempt(attempt + 1); }}>다시 불러오기</button>
+                    </div>
+                ) : <div className="contract-empty">대기 중인 계약서가 없습니다.</div>}
             </div>
         );
     }

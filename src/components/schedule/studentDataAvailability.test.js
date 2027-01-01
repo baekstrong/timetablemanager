@@ -407,4 +407,38 @@ describe('확인창을 연 뒤 발생한 조회 실패', () => {
         await vi.runAllTimersAsync();
         expect(services.processHolidayMakeupEndDate).toHaveBeenCalledWith(user.username, ['2026-09-08', original.date], [], original.date, { holdings: [holding], makeups: [done] });
     });
+
+    // 2027-01-01: 화면의 보강 내역이 낡았거나 비어 있으면 같은 수업이 두 번 옮겨졌다
+    const respond = { ...target, id: 'offer', status: 'notified', originalClass: original, notifiedAtMs: new Date('2026-09-16T09:00:00+09:00').getTime() };
+    const press = (nodes, label) => nodes.find(node => node.type === 'button' && textOf(node) === label).props.onClick();
+    it.each([
+        ['보강 확정', {}, [{ status: 'active' }], '이미 다른 시간으로 옮긴 수업'],
+        ['보강 확정', {}, [{ status: 'cancelled', originalClass: passed }, { status: 'cancelled', originalClass: passed }], '모두 사용'],
+        ['자리 수락', { respondingWaitlist: respond }, [{ status: 'completed' }], '이미 다른 시간으로 옮긴 수업'],
+    ])('%s 직전에 서버 기록을 다시 보고 겹치면 저장하지 않는다 (%#)', async (label, options, latest, message) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { nodes, services } = renderStudent(options);
+        services.getWeekMakeupRequests.mockResolvedValue(latest.map((item, i) => makeupOf(original, { id: `s${i}`, ...item })));
+        await press(nodes, label);
+        expect(services.createMakeupRequest).not.toHaveBeenCalled();
+        expect(alert.mock.calls.at(-1)[0]).toContain(message);
+    });
+
+    it('서버 기록을 확인하지 못하면 보강을 저장하지 않는다', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { nodes, services } = renderStudent();
+        services.getWeekMakeupRequests.mockRejectedValue(new Error('연결 끊김'));
+        await press(nodes, '보강 확정');
+        expect(services.createMakeupRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([['보강 확정', {}], ['자리 수락', { respondingWaitlist: respond }]])('%s 저장 뒤 다시 읽기만 실패하면 실패로 알리지 않고 추가 신청만 막는다', async (label, options) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { nodes, services } = renderStudent(options);
+        services.getWeekMakeupRequests.mockResolvedValueOnce([]).mockRejectedValue(new Error('연결 끊김'));
+        await press(nodes, label);
+        expect(services.createMakeupRequest).toHaveBeenCalledOnce();
+        expect(alert.mock.calls.map(([text]) => text).join('\n')).not.toContain('실패');
+        expect(harness.states[3]).toBe('error'); // 다시 불러올 때까지 신청을 잠근다
+    });
 });
