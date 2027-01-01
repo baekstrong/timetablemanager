@@ -7,6 +7,7 @@ import {
     query,
     where,
     getDocs,
+    getDocsFromServer,
     updateDoc,
     deleteDoc as firestoreDeleteDoc,
     doc,
@@ -75,7 +76,11 @@ async function queryDocs(collectionName, ...constraints) {
     const q = constraints.length > 0
         ? query(collection(db, collectionName), ...constraints)
         : query(collection(db, collectionName));
-    const snapshot = await getDocs(q);
+    // getDocs는 연결이 끊기면 오류 대신 메모리에 남은 것(대개 빈 결과)을 돌려줘 '내역 없음'으로 오해하게 한다.
+    const snapshot = await getDocsFromServer(q).catch(error => {
+        if (error?.code !== 'unavailable') throw error;
+        throw Object.assign(new Error('인터넷 연결이 불안정해 최신 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.'), { code: error.code });
+    });
     return snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 

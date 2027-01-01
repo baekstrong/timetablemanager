@@ -296,7 +296,7 @@ function CurrentWeekStudentSchedule({
             await acceptSwapRequest(entry, user.username, new Date(), { myLimit: makeupWeeklyLimit });
             alert(`맞교환 완료!\n${classLabel(session)} → ${classLabel(entry.originalClass)}\n${entry.studentName}님에게 알림을 보냈어요.`);
             setStudentTab('mine');
-            await Promise.all([reloadMyWaitlists(), reloadStudentMakeups(), loadWeeklyData()]);
+            await settleReloads([reloadMyWaitlists(), reloadStudentMakeups(), loadWeeklyData()]);
             return true;
         } catch (error) {
             alert(`맞교환 실패: ${error.message}`);
@@ -473,6 +473,24 @@ function CurrentWeekStudentSchedule({
         setMyWeekMakeupHistory(thisWeekMakeups);
     }
 
+    // 저장은 이미 끝났으므로 다시 읽기 실패를 신청 실패로 알리지 않는다. 대신 새로고침 전까지 추가 신청을 막는다.
+    async function settleReloads(reloads) {
+        const failed = (await Promise.allSettled(reloads)).find(result => result.status === 'rejected');
+        if (!failed) return;
+        console.error('저장 후 다시 읽기 실패:', failed.reason);
+        setMakeupDataState('error');
+    }
+
+    // 화면의 보강 내역은 낡았을 수 있어 저장 직전에 서버 기록으로 다시 본다. 조회 실패는 throw(저장하지 않음).
+    async function assertMakeupStillAllowed(original) {
+        const { start, end } = getThisWeekRange(new Date(`${original.date}T00:00:00`));
+        const latest = await getWeekMakeupRequests(user.username, start, end);
+        const moved = latest.some(m => m.status !== 'cancelled' && m.originalClass?.date === original.date && Number(m.originalClass?.period) === Number(original.period));
+        if (!moved && (forceMode || countWeekMakeupUsage(latest) < makeupWeeklyLimit)) return;
+        await settleReloads([reloadStudentMakeups()]);
+        throw new Error(moved ? '이미 다른 시간으로 옮긴 수업이에요. 내 일정을 확인해주세요.' : `이번 주 보강 횟수(주 ${makeupWeeklyLimit}회)를 모두 사용했어요.`);
+    }
+
     // ── 핸들러 ──
     function handleAvailableSeatClick(day, periodId, date) {
         if (user?.role === 'coach') return;
@@ -592,6 +610,7 @@ function CurrentWeekStudentSchedule({
         setIsSubmittingMakeup(true);
         try {
             if (!(await isSeatStillOpen(selectedMakeupSlot))) return;
+            await assertMakeupStillAllowed(selectedOriginalClass);
             await createMakeupRequest(user.username, selectedOriginalClass, selectedMakeupSlot);
             let endDateMessage = '';
             try {
@@ -603,11 +622,12 @@ function CurrentWeekStudentSchedule({
                 }
             } catch (endDateError) {
                 console.error('휴일 보강 종료일 재계산 실패:', endDateError);
-                endDateMessage = `\n※ 보강 신청은 완료되었지만 종료일 자동 조정에 실패했습니다. 코치에게 문의해주세요.${endDateError?.message ? `\n사유: ${endDateError.message}` : ''}`;
+                // 휴일 수업을 옮긴 게 아니면 종료일은 바뀌지 않으므로 알릴 것이 없다.
+                if (allHolidays.some(item => item.date === selectedOriginalClass.date)) endDateMessage = `\n※ 보강 신청은 완료되었지만 종료일 자동 조정에 실패했습니다. 코치에게 문의해주세요.${endDateError?.message ? `\n사유: ${endDateError.message}` : ''}`;
             }
 
             alert(`보강 신청 완료!\n${selectedOriginalClass.day}요일 ${selectedOriginalClass.periodName} → ${selectedMakeupSlot.day}요일 ${selectedMakeupSlot.periodName}${endDateMessage}`);
-            await Promise.all([reloadStudentMakeups(), loadWeeklyData()]);
+            await settleReloads([reloadStudentMakeups(), loadWeeklyData()]);
             setShowMakeupModal(false);
             setSelectedMakeupSlot(null);
             setSelectedOriginalClass(null);
@@ -671,7 +691,7 @@ function CurrentWeekStudentSchedule({
             if (makeup) await notifyMakeupSeatFreed(makeup.makeupClass);
 
             alert('보강 신청이 취소되었습니다.');
-            await Promise.all([reloadStudentMakeups(), loadWeeklyData()]);
+            await settleReloads([reloadStudentMakeups(), loadWeeklyData()]);
         } catch (error) {
             alert(`보강 신청 취소 실패: ${error.message}`);
         }
@@ -746,7 +766,7 @@ function CurrentWeekStudentSchedule({
             setChangingMakeup(null);
             if (modernStudent) setStudentTab('mine');
             alert(`보강 시간이 변경되었습니다!\n${newSlot.day}요일 ${newSlot.periodName}`);
-            await Promise.all([reloadStudentMakeups(), loadWeeklyData()]);
+            await settleReloads([reloadStudentMakeups(), loadWeeklyData()]);
         } catch (error) {
             alert(`보강 시간 변경 실패: ${error.message}`);
         } finally {
@@ -871,7 +891,7 @@ function CurrentWeekStudentSchedule({
             setFlowStep(null);
             setFlowTarget(null);
             setStudentTab('mine');
-            await reloadMyWaitlists();
+            await settleReloads([reloadMyWaitlists()]);
         } catch (error) {
             alert(`대기 신청 실패: ${error.message}`);
         } finally {
@@ -1015,6 +1035,7 @@ function CurrentWeekStudentSchedule({
         setIsSubmittingMakeup(true);
         try {
             if (!(await isSeatStillOpen(slot))) return;
+            await assertMakeupStillAllowed(oc);
             await createMakeupRequest(user.username, oc, slot);
             try {
                 await updateMakeupWaitlistStatus(entry.id, 'cancelled');
@@ -1044,7 +1065,7 @@ function CurrentWeekStudentSchedule({
             setConvertingWait(null);
             setStudentTab('mine');
             alert(`보강으로 변경되었습니다!\n${classLabel(oc)} → ${classLabel(slot)}${endDateMessage}`);
-            await Promise.all([reloadMyWaitlists(), reloadStudentMakeups(), loadWeeklyData()]);
+            await settleReloads([reloadMyWaitlists(), reloadStudentMakeups(), loadWeeklyData()]);
         } catch (error) {
             alert(`보강 변경 실패: ${error.message}`);
         } finally {
@@ -1063,7 +1084,7 @@ function CurrentWeekStudentSchedule({
             alert('원래 수업은 결석 처리되었고, 보강 대기는 유지됩니다.');
             const { date, day, period } = entry.originalClass;
             onSeatsFreedForDates?.([date], `${day}${period}`)?.catch(e => console.error('보강 대기 알림 트리거 실패:', e));
-            await Promise.all([reloadMyWaitlists(), loadWeeklyData?.()]);
+            await settleReloads([reloadMyWaitlists(), loadWeeklyData?.()]);
         } catch (error) {
             alert(`처리 실패: ${error.message}`);
         } finally {
@@ -1144,6 +1165,7 @@ function CurrentWeekStudentSchedule({
                 await reloadMyWaitlists();
                 return;
             }
+            await assertMakeupStillAllowed(entry.originalClass);
             await createMakeupRequest(user.username, entry.originalClass, {
                 date: entry.date, day: entry.day, period: entry.period, periodName: entry.periodName,
             });
@@ -1168,7 +1190,7 @@ function CurrentWeekStudentSchedule({
             setRespondingWaitlist(null);
             if (modernStudent) setStudentTab('mine');
             // 셋 다 서로 다른 state를 채우는 읽기 전용 리로드 → 병렬 (alert 이후 대기)
-            await Promise.all([reloadMyWaitlists(), reloadStudentMakeups(), loadWeeklyData()]);
+            await settleReloads([reloadMyWaitlists(), reloadStudentMakeups(), loadWeeklyData()]);
         } catch (error) {
             alert(`수락 실패: ${error.message}`);
         } finally {
@@ -1201,7 +1223,7 @@ function CurrentWeekStudentSchedule({
                 : null;
             await onSeatFreed(entry.date, entry.day, entry.period, dSeats);
             setRespondingWaitlist(null);
-            await reloadMyWaitlists();
+            await settleReloads([reloadMyWaitlists()]);
         } catch (error) {
             alert(`거절 처리 실패: ${error.message}`);
         } finally {
