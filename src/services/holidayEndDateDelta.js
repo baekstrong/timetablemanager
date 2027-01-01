@@ -142,3 +142,50 @@ export function extendEndDateForHeldSessions({
     isHoliday,
   });
 }
+
+/**
+ * 이 등록이 시작하기 전에 원래 끝나 있던 등록 중 (휴일 반영 뒤) 가장 늦게 끝나는 것.
+ * 원래부터 기간이 겹치던 행(중복 행·날짜 오타)은 앞 등록으로 보지 않는다 — 보면 수강 중인 등록이 몇 달씩 밀린다.
+ */
+export function previousRegistration(regs, reg) {
+  return regs
+    .filter((r) => r.newEnd && r.startDate < reg.startDate && r.endDate < reg.startDate)
+    .sort((a, b) => b.newEnd - a.newEnd || b.endDate - a.endDate)[0] || null;
+}
+
+/**
+ * 휴일 변경 뒤 한 등록의 새 시작일·종료일. previous는 previousRegistration이 고른 앞 등록.
+ * - 추가: 앞 등록의 늘어난 종료일과 겹칠 때만 시작일을 뒤로 민다(일부러 띄운 시작일은 그대로).
+ * - 삭제: 앞 등록 바로 다음 수업일에 이어져 있던 등록만 다시 당긴다. 앞 등록은 그대로이고 사이의 휴일만 지운 것이면
+ *   당긴 시작일이 아직 오지 않았을 때만 — 지난 날로 당기면 쉰 수업이 소진된다.
+ * - scheduleChanged(중간에 시간표를 바꾼 등록)는 옛 요일 수업이 섞여 있어 시작일을 옮기지 않는다.
+ * 시작일이 옮겨지면 그만큼의 수업을 종료일에 더하거나 뺀다. 저장된 종료일 기준이라 홀딩·결석 연장분이 보존된다.
+ * @returns {{start:Date,end:Date}|null} 계산할 수 없으면 null
+ */
+export function planHolidayShift({ reg, previous, mode, isHoliday, wasHoliday, today }) {
+  const { startDate, endDate, classDays, skipRanges: holdingRanges, delta, scheduleChanged } = reg;
+  const firstClassAfter = (date, holiday) => shiftEndDateBySessions({
+    endDate: date, deltaSessions: 1, classDays, holdingRanges: [], isHoliday: holiday,
+  });
+  let start = startDate;
+  if (previous && !scheduleChanged) {
+    const moved = firstClassAfter(previous.newEnd, isHoliday);
+    if (!moved) return null;
+    const follows = mode === 'add'
+      ? startDate <= previous.newEnd
+      : firstClassAfter(previous.endDate, wasHoliday)?.getTime() === startDate.getTime()
+        && (previous.newEnd < previous.endDate || moved > today);
+    if (follows) start = moved;
+  }
+  if (!delta && start.getTime() === startDate.getTime()) return { start, end: endDate };
+
+  const [from, to] = start < startDate ? [start, startDate] : [startDate, start];
+  let moved = 0;
+  for (const d = new Date(from); d < to; d.setDate(d.getDate() + 1)) {
+    if (classDays.includes(d.getDay()) && !isHoliday(d) && !inAnyRange(d, holdingRanges)) moved += 1;
+  }
+  const end = shiftEndDateBySessions({
+    endDate, deltaSessions: delta + (start < startDate ? -moved : moved), classDays, holdingRanges, isHoliday,
+  });
+  return end && end >= start ? { start, end } : null;
+}

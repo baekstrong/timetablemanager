@@ -12,6 +12,8 @@ import {
   shiftEndDateBySessions,
   filterEffectiveHolidayDeltaDates,
   extendEndDateForHeldSessions,
+  previousRegistration,
+  planHolidayShift,
 } from './holidayEndDateDelta.js';
 import { PERIODS, KOREAN_HOLIDAYS } from '../data/mockData';
 import { filterRecentStudentSheets } from '../utils/recentSheets';
@@ -2490,34 +2492,17 @@ const highlightNextRegistration = (nextReg) => {
 };
 
 /**
- * 휴일 추가/삭제 시 영향받는 수강생의 종료일(H열)을 증분 조정.
+ * 휴일 추가/삭제 시 영향받는 수강생의 종료일(H열)을 증분 조정하고, 이어지는 미리 등록도 함께 옮긴다.
  * @param {Object} p
  * @param {string[]} p.changedDates - 방금 추가/삭제된 날짜 'YYYY-MM-DD'
  * @param {'add'|'delete'} p.mode
  * @param {Array<{date:string}>} p.firebaseHolidays - 변경 반영된 전체 커스텀 휴일
- * @returns {Promise<{affectedStudents:number, perSheet:Object, errors:string[]}>}
+ * @returns {Promise<{affectedStudents:number, errors:string[]}>}
  */
 export const applyHolidayDeltaToEndDates = async ({ changedDates, mode, firebaseHolidays }) => {
-  const result = { affectedStudents: 0, perSheet: {}, errors: [] };
+  const result = { affectedStudents: 0, errors: [] };
   if (!changedDates || changedDates.length === 0) return result;
 
-  const sorted = [...changedDates].sort();
-  const earliest = new Date(sorted[0] + 'T00:00:00');
-  const latest = new Date(sorted[sorted.length - 1] + 'T00:00:00');
-
-  // 수강 기간이 최대 3개월(+홀딩 연장) 이므로, 가장 이른 휴일 달의 3개월
-  // 전부터 가장 늦은 휴일 달까지의 월별 시트를 모두 스캔한다.
-  const startCursor = new Date(earliest.getFullYear(), earliest.getMonth() - 3, 1);
-  // endCursor: 가장 늦은 휴일이 속한 달까지 스캔 (상한 경계)
-  const endCursor = new Date(latest.getFullYear(), latest.getMonth(), 1);
-  const wanted = [];
-  for (
-    let d = new Date(startCursor);
-    d <= endCursor;
-    d = new Date(d.getFullYear(), d.getMonth() + 1, 1)
-  ) {
-    wanted.push(getSheetNameByYearMonth(d.getFullYear(), d.getMonth() + 1));
-  }
   let existing = [];
   try {
     existing = await getAllSheetNames();
@@ -2525,7 +2510,13 @@ export const applyHolidayDeltaToEndDates = async ({ changedDates, mode, firebase
     result.errors.push(`시트 목록 조회 실패: ${e.message}`);
     return result;
   }
-  const sheetNames = wanted.filter((n) => existing.includes(n));
+  // 행은 '결제한 달' 시트에 있고 종료일과 최대 6개월 벌어진다(recentSheets.js). 미리 등록은 더 뒤의 시트에 있을 수 있다.
+  const earliest = new Date([...changedDates].sort()[0] + 'T00:00:00');
+  const firstMonth = earliest.getFullYear() * 12 + earliest.getMonth() - 6;
+  const sheetNames = existing.filter((n) => {
+    const m = n.match(/^등록생 목록\((\d+)년(\d+)월\)$/);
+    return m && (2000 + Number(m[1])) * 12 + Number(m[2]) - 1 >= firstMonth;
+  });
 
   // 추가/삭제 모드 모두: 기본 한국 공휴일은 이미 종료일 계산에서 휴일로 취급되므로
   // 커스텀 휴일 delta 대상에서 제외한다. 중복 연장/중복 단축 방지.
@@ -2534,142 +2525,100 @@ export const applyHolidayDeltaToEndDates = async ({ changedDates, mode, firebase
     mode,
     isBuiltInHoliday: (ds) => isHolidayDate(new Date(ds + 'T00:00:00'), []),
   });
-  if (effectiveChanged.length === 0) return result;
+  if (effectiveChanged.length === 0 || sheetNames.length === 0) return result;
 
   const isHoliday = (date) => isHolidayDate(date, firebaseHolidays);
+  const holidaysBefore = mode === 'delete'
+    ? [...firebaseHolidays, ...effectiveChanged.map((date) => ({ date }))]
+    : firebaseHolidays;
 
-  // 시트를 하나씩 읽고 시트마다 따로 쓰면 왕복이 (시트 수 + 시트 수 + 미리등록자 수×2)로
-  // 불어난다. 읽기는 batchGet 1회, 쓰기는 전 시트·미리등록 조정분까지 모아 마지막에 1회.
+  // 시트를 하나씩 읽고 쓰면 왕복이 시트·수강생 수만큼 불어난다. 읽기 1회, 쓰기 1회로 묶는다.
   const sheetValueRanges = await batchReadSheetData(sheetNames.map(n => `${n}!A:R`));
-  const allUpdates = [];
-  const allHighlights = []; // [{cells, sheetName}]
+  const byStudent = new Map(); // 이름 → 등록들. 현재 등록과 미리 등록은 서로 다른 달 시트에 있을 수 있다.
 
-  for (let sIdx = 0; sIdx < sheetNames.length; sIdx++) {
-    const sheetName = sheetNames[sIdx];
-    try {
-      const rows = sheetValueRanges[sIdx]?.values;
-      if (!rows || rows.length < 3) {
-        result.perSheet[sheetName] = 0;
-        continue;
-      }
-      const headers = rows[1];
-      const nameCol = findColumnIndex(headers, '이름');
-      const startCol = findColumnIndex(headers, '시작날짜');
-      const endCol = findColumnIndex(headers, '종료날짜');
-      const schedCol = findColumnIndex(headers, '요일 및 시간');
-      const notesCol = findColumnIndex(headers, '특이사항');
-      const holdUsedCol = findColumnIndex(headers, '홀딩 사용여부');
-      const holdStartCol = findColumnIndex(headers, '홀딩 시작일');
-      const holdEndCol = findColumnIndex(headers, '홀딩 종료일');
-
-      if (endCol === -1 || startCol === -1 || schedCol === -1 || nameCol === -1) {
-        result.errors.push(`${sheetName}: 필수 컬럼 없음`);
-        result.perSheet[sheetName] = 0;
-        continue;
-      }
-
-      const shifted = []; // { rowIndex, newEndDate(Date), studentName }
-      const updates = [];
-
-      for (let i = 2; i < rows.length; i++) {
-        const row = rows[i];
-        if (!row || !row[nameCol]) continue;
-        const startDate = parseSheetDate(row[startCol]);
-        const endDate = parseSheetDate(row[endCol]);
-        const scheduleStr = row[schedCol] || '';
-        if (!startDate || !endDate || !scheduleStr) continue;
-        const classDays = getClassDays(scheduleStr);
-        if (classDays.length === 0) continue;
-
-        const holdingInfo = parseHoldingStatus(holdUsedCol !== -1 ? row[holdUsedCol] : '');
-        const holdingRanges = [];
-        if (holdingInfo.isCurrentlyUsed && holdStartCol !== -1 && holdEndCol !== -1) {
-          const hs = parseSheetDate(row[holdStartCol]);
-          const he = parseSheetDate(row[holdEndCol]);
-          if (hs && he) holdingRanges.push({ start: hs, end: he });
-        }
-        const absenceDateSet = new Set(
-          parseAbsenceDatesFromNotes(notesCol !== -1 ? row[notesCol] : ''),
-        );
-
-        let n = 0;
-        for (const ds of effectiveChanged) {
-          const hd = new Date(ds + 'T00:00:00');
-          if (
-            isHolidayRelevantToStudent({
-              holidayDate: hd, classDays, startDate, endDate, holdingRanges, absenceDateSet,
-            })
-          ) {
-            n += 1;
-          }
-        }
-        if (n === 0) continue;
-
-        const delta = mode === 'add' ? n : -n;
-        const newEnd = shiftEndDateBySessions({
-          endDate, deltaSessions: delta, classDays, holdingRanges, isHoliday,
-        });
-        if (!newEnd) {
-          result.errors.push(`${sheetName} ${row[nameCol]}: 종료일 계산 실패(가드 소진)`);
-          continue;
-        }
-        if (newEnd < startDate) {
-          result.errors.push(`${sheetName} ${row[nameCol]}: 종료일이 시작일 이전 — 건너뜀`);
-          continue;
-        }
-        updates.push({
-          range: `${sheetName}!${getColumnLetter(endCol)}${i + 1}`,
-          values: [[formatDateToYYMMDD(newEnd)]],
-        });
-        shifted.push({ rowIndex: i, newEndDate: newEnd, studentName: row[nameCol] });
-      }
-
-      if (updates.length > 0) {
-        allUpdates.push(...updates);
-        allHighlights.push({ cells: updates.map((u) => u.range.split('!')[1]), sheetName });
-
-        // 미리 등록(다음 등록) 자동 조정
-        const shiftedRowIndices = new Set(shifted.map((x) => x.rowIndex));
-        for (const s of shifted) {
-          const sameName = findAllStudentRowIndices(rows, headers, s.studentName);
-          if (sameName.length < 2) continue;
-          const curStart = parseSheetDate(rows[s.rowIndex][startCol]);
-          let nextIdx = -1;
-          let nextStart = null;
-          for (const idx of sameName) {
-            if (idx === s.rowIndex) continue;
-            const st = parseSheetDate(rows[idx][startCol]);
-            if (st && curStart && st > curStart && (!nextStart || st < nextStart)) {
-              nextStart = st;
-              nextIdx = idx;
-            }
-          }
-          if (nextIdx !== -1 && !shiftedRowIndices.has(nextIdx)) {
-            try {
-              const collected = [];
-              await adjustNextRegistration(
-                sheetName, rows, headers, nextIdx, s.newEndDate, firebaseHolidays, collected,
-              );
-              if (collected.length > 0) {
-                allUpdates.push(...collected);
-                allHighlights.push({ cells: collected.map((u) => u.range.split('!')[1]), sheetName });
-              }
-            } catch (e) {
-              console.warn(`다음 등록 조정 실패 (${s.studentName}):`, e);
-            }
-          }
-        }
-        result.affectedStudents += shifted.length;
-      }
-      result.perSheet[sheetName] = updates.length;
-    } catch (e) {
-      result.errors.push(`${sheetName}: ${e.message}`);
+  sheetNames.forEach((sheetName, sIdx) => {
+    const rows = sheetValueRanges[sIdx]?.values;
+    if (!rows || rows.length < 3) return;
+    const headers = rows[1];
+    const nameCol = findColumnIndex(headers, '이름');
+    const startCol = findColumnIndex(headers, '시작날짜');
+    const endCol = findColumnIndex(headers, '종료날짜');
+    const schedCol = findColumnIndex(headers, '요일 및 시간');
+    const notesCol = findColumnIndex(headers, '특이사항');
+    const holdUsedCol = findColumnIndex(headers, '홀딩 사용여부');
+    const holdStartCol = findColumnIndex(headers, '홀딩 시작일');
+    const holdEndCol = findColumnIndex(headers, '홀딩 종료일');
+    if (endCol === -1 || startCol === -1 || schedCol === -1 || nameCol === -1) {
+      result.errors.push(`${sheetName}: 필수 컬럼 없음`);
+      return;
     }
+
+    for (let i = 2; i < rows.length; i++) {
+      const row = rows[i];
+      const name = row && String(row[nameCol] || '').trim();
+      if (!name) continue;
+      const startDate = parseSheetDate(row[startCol]);
+      const endDate = parseSheetDate(row[endCol]);
+      const classDays = getClassDays(row[schedCol] || '');
+      if (!startDate || !endDate || classDays.length === 0) continue;
+
+      const notes = notesCol !== -1 ? row[notesCol] : '';
+      const skipRanges = absenceRangesFromNotes(notes);
+      if (parseHoldingStatus(holdUsedCol !== -1 ? row[holdUsedCol] : '').isCurrentlyUsed && holdStartCol !== -1 && holdEndCol !== -1) {
+        const start = parseSheetDate(row[holdStartCol]);
+        const end = parseSheetDate(row[holdEndCol]);
+        if (start && end) skipRanges.push({ start, end });
+      }
+      const lost = effectiveChanged.filter((ds) => isHolidayRelevantToStudent({
+        holidayDate: new Date(ds + 'T00:00:00'), classDays, startDate, endDate,
+        holdingRanges: skipRanges, absenceDateSet: null,
+      })).length;
+      if (!byStudent.has(name)) byStudent.set(name, []);
+      byStudent.get(name).push({
+        name, sheetName, rowNumber: i + 1, startCol, endCol, startDate, endDate, classDays, skipRanges,
+        delta: mode === 'add' ? lost : -lost,
+        scheduleChanged: Boolean(readContractChange(notes)?.segments.length),
+      });
+    }
+  });
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const allUpdates = [];
+  const highlights = new Map(); // sheetName → cells
+  const write = (r, col, date) => {
+    const cell = `${getColumnLetter(col)}${r.rowNumber}`;
+    allUpdates.push({ range: `${r.sheetName}!${cell}`, values: [[formatDateToYYMMDD(date)]] });
+    highlights.set(r.sheetName, [...(highlights.get(r.sheetName) || []), cell]);
+  };
+
+  for (const regs of byStudent.values()) {
+    regs.sort((a, b) => a.startDate - b.startDate);
+    let changed = false;
+    for (const r of regs) {
+      const plan = planHolidayShift({
+        reg: r, previous: previousRegistration(regs, r), mode, isHoliday, today,
+        wasHoliday: (d) => isHolidayDate(d, holidaysBefore),
+      });
+      if (!plan) {
+        result.errors.push(`${r.sheetName} ${r.name}: 종료일 계산 실패 — 건너뜀`);
+        continue;
+      }
+      // 자동으로 밀지 않은 겹침(원래 겹치던 행, 중간에 시간표를 바꾼 등록)은 코치가 볼 수 있게 알린다.
+      if (regs.some((e) => e.startDate < r.startDate && e.newEnd > e.endDate && plan.start <= e.newEnd)) result.errors.push(`${r.sheetName} ${r.name}: 앞 등록과 겹칩니다 — 시작일을 직접 확인해주세요`);
+      r.newEnd = plan.end;
+      if (plan.start.getTime() !== r.startDate.getTime()) write(r, r.startCol, plan.start);
+      if (plan.end.getTime() !== r.endDate.getTime()) {
+        write(r, r.endCol, plan.end);
+        changed = true;
+      }
+    }
+    if (changed) result.affectedStudents += 1;
   }
 
   if (allUpdates.length > 0) {
     await batchUpdateSheet(allUpdates);
-    allHighlights.forEach(({ cells, sheetName }) => highlightAsync(cells, sheetName));
+    highlights.forEach((cells, sheetName) => highlightAsync(cells, sheetName));
   }
 
   return result;
