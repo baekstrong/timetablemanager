@@ -48,7 +48,7 @@ const withTimeout = (promise, ms, step) => new Promise((resolve, reject) => {
 
 const reportPushFailure = (err) => {
   try {
-    Sentry.captureMessage(`푸시 켜기 실패: ${err.message}`, {
+    Sentry.captureMessage(`Push setup failed: ${err.message}`, {
       level: 'warning',
       tags: { pushStep: err.step || 'unknown', pushReason: err.reason || 'error' },
       extra: { userAgent: navigator.userAgent, standalone: window.matchMedia?.('(display-mode: standalone)')?.matches },
