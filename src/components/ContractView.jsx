@@ -3,6 +3,7 @@ import { getPendingContractForStudent, agreeToContract } from '../services/fireb
 import { readSheetData, writeSheetData, formatCellsAsync } from '../services/googleSheetsService';
 import { CONTRACT_TITLE, TRAINING_RULES, VALID_SESSION_COUNTS, GUARANTEES, RISK_NOTICE, SIGNATURE_STATEMENT } from '../data/contractTerms';
 import { contractPaymentText, splitPaymentRows } from '../utils/splitPayment';
+import { findContractRow } from '../utils/contractRow';
 import './ContractView.css';
 
 // YYMMDD → YYYY-MM-DD 표시용
@@ -53,6 +54,13 @@ const ContractView = ({ user, onBack, onAgreed }) => {
             // (append+OVERWRITE의 표 자동감지는 이 시트의 우측 집계 블록 T~AH 때문에
             //  새 행을 정확한 위치에 기록하지 못하므로, 신규 승인과 동일하게 빈 행을 직접 계산해 update 한다)
             const rows = await readSheetData(`${targetSheet}!A:R`);
+            // 이미 시트에 등록된 계약이면 다시 쓰지 않는다(지난번에 응답이나 동의 표시만 실패했거나 같은 계약서가 두 번 온 경우).
+            const registered = findContractRow(rows, registrationData);
+            if (registered && !registered.same) {
+                alert('같은 날 시작하는 재등록이 이미 있는데 이 계약서와 내용이 달라요.\n코치에게 문의해주세요.');
+                setSubmitting(false);
+                return;
+            }
             let lastDataRowIndex = 1;
             for (let i = rows.length - 1; i >= 2; i--) {
                 if (rows[i] && rows[i][1]) {
@@ -96,23 +104,25 @@ const ContractView = ({ user, onBack, onAgreed }) => {
                 registrationData.직업                   // R: 직업
             ];
 
-            // 3. 시트의 빈 행에 직접 기록 (행 삽입 없음 → 우측 집계 블록 T~AH 위치 유지)
-            // 분할결제면 나머지 결제 줄까지 한 번에 쓴다. 서버(_sheetOwnership)가 계약서와 줄 수·값을 대조한다.
-            const sheetRows = [rowData, ...splitPaymentRows(registrationData)];
-            await writeSheetData(`${targetSheet}!A${targetRow}:R${targetRow + sheetRows.length - 1}`, sheetRows);
-            const appendedRow = targetRow;
+            if (!registered) {
+                // 3. 시트의 빈 행에 직접 기록 (행 삽입 없음 → 우측 집계 블록 T~AH 위치 유지)
+                // 분할결제면 나머지 결제 줄까지 한 번에 쓴다. 서버(_sheetOwnership)가 계약서와 줄 수·값을 대조한다.
+                const sheetRows = [rowData, ...splitPaymentRows(registrationData)];
+                await writeSheetData(`${targetSheet}!A${targetRow}:R${targetRow + sheetRows.length - 1}`, sheetRows);
+                const appendedRow = targetRow;
 
-            // 4. 서식 적용 (재등록이므로 주황색 없음, 미결제만 빨간색)
-            try {
-                const paymentEmpty = [];
-                if (appendedRow && !registrationData.결제일) paymentEmpty.push(`J${appendedRow}`);
-                if (appendedRow && !registrationData.결제유무) paymentEmpty.push(`K${appendedRow}`);
-                if (appendedRow && !registrationData.결제방식) paymentEmpty.push(`L${appendedRow}`);
-                if (appendedRow && paymentEmpty.length > 0) {
-                    formatCellsAsync(paymentEmpty, targetSheet, { red: 0.92, green: 0.36, blue: 0.36 });
+                // 4. 서식 적용 (재등록이므로 주황색 없음, 미결제만 빨간색)
+                try {
+                    const paymentEmpty = [];
+                    if (appendedRow && !registrationData.결제일) paymentEmpty.push(`J${appendedRow}`);
+                    if (appendedRow && !registrationData.결제유무) paymentEmpty.push(`K${appendedRow}`);
+                    if (appendedRow && !registrationData.결제방식) paymentEmpty.push(`L${appendedRow}`);
+                    if (appendedRow && paymentEmpty.length > 0) {
+                        formatCellsAsync(paymentEmpty, targetSheet, { red: 0.92, green: 0.36, blue: 0.36 });
+                    }
+                } catch (err) {
+                    console.warn('서식 적용 실패:', err);
                 }
-            } catch (err) {
-                console.warn('서식 적용 실패:', err);
             }
 
             // 5. Firebase 상태 업데이트
