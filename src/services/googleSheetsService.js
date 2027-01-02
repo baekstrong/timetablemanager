@@ -319,6 +319,11 @@ function pickActiveRowIndex(rows, headers, indices) {
  * @returns {Promise<{foundSheetName, rows, headers, studentIndex, nextRegistrationIndex}>}
  */
 async function findStudentInSheets(studentName, primarySheetName = null, referenceDate = new Date(), preferred = null) {
+  return selectRegistration(await loadRegistrations(studentName, primarySheetName), referenceDate, preferred);
+}
+
+/** 이 수강생의 등록을 모든 시트에서 시작날짜 순으로 모은다(시트 읽기 1회). */
+async function loadRegistrations(studentName, primarySheetName = null) {
   const primary = primarySheetName || getCurrentSheetName();
 
   // 모든 시트에서 매치 수집
@@ -371,7 +376,19 @@ async function findStudentInSheets(studentName, primarySheetName = null, referen
     if (!b.startDate) return -1;
     return a.startDate - b.startDate;
   });
+  return allCandidates;
+}
 
+/** 그날이 수강 기간에 든 등록. 없으면(등록 사이 공백·기간 밖) 오늘 기준으로 고른 등록. */
+function registrationOnDate(registrations, dateStr) {
+  const day = new Date(`${dateStr}T00:00:00`);
+  const on = registrations.find(({ startDate, endDate }) => startDate && endDate && day >= startDate && day <= endDate);
+  if (on) return on;
+  const found = selectRegistration(registrations);
+  return registrations.find(c => c.sheetName === found.foundSheetName && c.rowIndex === found.studentIndex);
+}
+
+function selectRegistration(allCandidates, referenceDate = new Date(), preferred = null) {
   // 기준 날짜가 수강 기간에 포함된 등록 찾기
   const targetDate = new Date(referenceDate);
   targetDate.setHours(0, 0, 0, 0);
@@ -2478,11 +2495,70 @@ async function collectNextRegistrationUpdates(found, newEndDate, firebaseHoliday
   }
 }
 
-/** findStudentInSheets가 찾은 다음 등록의 시작일. 다음 등록이 없거나 시작일을 못 읽으면 무한대(비교하면 항상 뒤). */
-function nextRegistrationStart({ nextRegistrationIndex, nextRows, nextHeaders, rows, headers }) {
-  const row = nextRegistrationIndex >= 0 ? (nextRows || rows)[nextRegistrationIndex] : null;
-  return (row && parseSheetDate(getStudentField(buildStudentObject(nextHeaders || headers, row), '시작날짜'))) || Infinity;
+/**
+ * 종료일이 늘어난 등록 뒤에 이어지는 등록들을, 새로 겹친 것만 차례로 민다(겹치지 않으면 일부러 띄운 시작일을 지킨다).
+ * 이미 시작한 등록은 처음부터 다시 세지 않고 저장된 날짜에서 겹친 만큼만 옮겨, 그동안의 홀딩·결석 연장분을 지킨다.
+ * registrations의 날짜와 행 값도 함께 고쳐 다음 계산이 이어받게 한다.
+ * @param {Array} registrations - loadRegistrations 결과
+ * @param {Object} extended - 늘어난 등록(endDate는 이미 새 값)
+ * @param {Date} oldEndDate - 늘어나기 전 종료일
+ * @returns {Promise<{updates: Array<{range:string, values:any[][]}>, overlaps: string[]}>} overlaps: 자동으로 못 밀어 겹친 채 남은 등록의 시작날짜
+ */
+async function pushOverlappedRegistrations(registrations, extended, oldEndDate, firebaseHolidays) {
+  const today = toDayRange(formatDateToISO(new Date())).start;
+  const isHoliday = (d) => isHolidayDate(d, firebaseHolidays);
+  const updates = [];
+  let previous = { endDate: oldEndDate, newEnd: extended.endDate };
+  for (const reg of registrations.slice(registrations.indexOf(extended) + 1)) {
+    if (!reg.startDate || reg.startDate > previous.newEnd) break;
+    const { sheetName, rows, headers, rowIndex, startDate, endDate } = reg;
+    const data = buildStudentObject(headers, rows[rowIndex]);
+    const notes = getStudentField(data, '특이사항');
+    if (startDate > today && previous.newEnd === extended.endDate) { // 바로 다음의 미리 등록: 다른 경로와 같은 계산
+      const moved = [];
+      await adjustNextRegistration(sheetName, rows, headers, rowIndex, previous.newEnd, firebaseHolidays, moved);
+      if (moved.length < 2) return { updates, overlaps: [formatDateToYYMMDD(startDate)] };
+      [reg.startDate, reg.endDate] = moved.map(u => parseSheetDate(u.values[0][0]));
+    } else if (!endDate || startDate <= previous.endDate || readContractChange(notes)?.segments.length) {
+      // 종료일이 없거나 원래부터 겹치던 행(날짜 오타·중복 행)과 중간에 시간표를 바꾼 등록은 옮기지 않고 코치에게 알린다.
+      return { updates, overlaps: [formatDateToYYMMDD(startDate)] };
+    } else {
+      const holdStart = parseSheetDate(getStudentField(data, '홀딩 시작일'));
+      const holdEnd = parseSheetDate(getStudentField(data, '홀딩 종료일'));
+      const skipRanges = absenceRangesFromNotes(notes);
+      if (parseHoldingStatus(getStudentField(data, '홀딩 사용여부')).isCurrentlyUsed && holdStart && holdEnd) {
+        skipRanges.push({ start: holdStart, end: holdEnd });
+      }
+      const plan = planHolidayShift({
+        reg: { startDate, endDate, classDays: getClassDays(getStudentField(data, '요일 및 시간')), skipRanges, delta: 0 },
+        previous, mode: 'add', isHoliday, wasHoliday: isHoliday, today,
+      });
+      if (!plan) return { updates, overlaps: [formatDateToYYMMDD(startDate)] };
+      [reg.startDate, reg.endDate] = [plan.start, plan.end];
+    }
+    updates.push(...writeRegistrationCells(reg, { 시작날짜: formatDateToYYMMDD(reg.startDate), 종료날짜: formatDateToYYMMDD(reg.endDate) }));
+    previous = { endDate: endDate || startDate, newEnd: reg.endDate };
+  }
+  return { updates, overlaps: [] };
 }
+
+/** 등록 행의 칸 값을 메모리에도 고치고, 시트에 쓸 업데이트를 돌려준다. */
+function writeRegistrationCells({ sheetName, rows, headers, rowIndex }, values) {
+  return Object.entries(values).flatMap(([field, value]) => {
+    const col = findColumnIndex(headers, field);
+    if (col === -1) return [];
+    rows[rowIndex] = [...rows[rowIndex]];
+    rows[rowIndex][col] = value;
+    return [{ range: `${sheetName}!${getColumnLetter(col)}${rowIndex + 1}`, values: [[value]] }];
+  });
+}
+
+/** 여러 시트에 걸친 업데이트를 시트별로 나눠 색칠한다(기다리지 않음). */
+const highlightUpdates = (updates) => {
+  for (const sheetName of new Set(updates.map(u => u.range.split('!')[0]))) {
+    highlightAsync(updates.map(u => u.range.split('!')).filter(([sheet]) => sheet === sheetName).map(([, cell]) => cell), sheetName);
+  }
+};
 
 /** collectNextRegistrationUpdates 결과의 하이라이트를 던진다(기다리지 않음). */
 const highlightNextRegistration = (nextReg) => {
@@ -2811,134 +2887,75 @@ export const processStudentAbsence = async (studentName, absenceDates, firebaseH
   }
   console.log(`🔄 결석 처리 시작: ${studentName}, 날짜: ${absenceDates.join(', ')}`);
 
-  const found = await findStudentInSheets(studentName);
-  const { foundSheetName, rows, headers, studentIndex } = found;
+  // 결석한 날이 든 등록에 적는다. 오늘 등록에 적으면 미리 등록·끝난 등록의 결석이 연장되지 않는다(2027-01-02).
+  // 앞 날짜의 연장이 뒤 날짜가 속한 등록을 바꿀 수 있어 하루씩 차례로 계산하고, 시트에는 한 번에 쓴다.
+  const registrations = (await loadRegistrations(studentName)).map(c => ({ ...c, rows: [...c.rows] }));
+  const updates = new Map(); // 칸 → 마지막 값
+  const touched = new Map(); // 등록 → { originalNotes, dates }
+  const overlaps = new Set();
+  let validAbsenceCount = 0;
+  const isHoliday = (d) => isHolidayDate(d, firebaseHolidays);
 
-  const notesCol = findColumnIndex(headers, '특이사항');
-  const endDateCol = findColumnIndex(headers, '종료날짜');
-  const startDateCol = findColumnIndex(headers, '시작날짜');
-  const scheduleCol = findColumnIndex(headers, '요일 및 시간');
-  const weeklyFreqCol = findColumnIndex(headers, '주횟수');
-  const holdingUsedCol = findColumnIndex(headers, '홀딩 사용여부');
+  for (const dateStr of [...new Set(absenceDates)].sort()) {
+    const reg = registrationOnDate(registrations, dateStr);
+    const student = buildStudentObject(reg.headers, reg.rows[reg.rowIndex]);
+    if (findColumnIndex(reg.headers, '종료날짜') === -1 || findColumnIndex(reg.headers, '요일 및 시간') === -1) {
+      throw new Error('필요한 필드를 찾을 수 없습니다.');
+    }
+    const notes = getStudentField(student, '특이사항') || '';
+    if (parseAbsenceDatesFromNotes(notes).includes(dateStr)) {
+      throw new Error(`${dateStr.slice(5).replace('-', '/')}은 이미 결석 처리된 날입니다.`);
+    }
+    const scheduleStr = getStudentField(student, '요일 및 시간') || '';
+    const classDays = getClassDays(scheduleStr);
+    if (classDays.includes(new Date(`${dateStr}T00:00:00`).getDay())) validAbsenceCount += 1;
 
-  if (endDateCol === -1 || scheduleCol === -1) {
-    throw new Error('필요한 필드를 찾을 수 없습니다.');
-  }
+    const holdingInfo = parseHoldingStatus(getStudentField(student, '홀딩 사용여부'));
+    const holdStart = parseSheetDate(getStudentField(student, '홀딩 시작일'));
+    const holdEnd = parseSheetDate(getStudentField(student, '홀딩 종료일'));
+    const priorHoldingRanges = holdingInfo.isCurrentlyUsed && holdStart && holdEnd ? [{ start: holdStart, end: holdEnd }] : [];
 
-  const studentRow = rows[studentIndex];
+    const entry = touched.get(reg) || { originalNotes: notes, dates: [] };
+    touched.set(reg, entry);
+    // 저장된 종료일에서 결석한 수업일만큼만 delta로 민다 (홀딩과 동일). 함께 처리하는 다른 결석일도 수업일로 세지 않는다.
+    const earlier = entry.dates.map(toDayRange);
+    entry.dates.push(dateStr);
+    const oldEndDate = reg.endDate;
+    const startDate = parseSheetDate(getStudentField(student, '시작날짜'));
+    const newEndDate = oldEndDate
+      ? extendEndDateForHeldSessions({
+        endDate: oldEndDate, startDate, classDays, newHeldDates: [dateStr], isHoliday,
+        priorHoldingRanges: [...priorHoldingRanges, ...earlier],
+      })
+      : calculateEndDate(
+        startDate, getTotalSessions(parseInt(getStudentField(student, '주횟수')) || 2, holdingInfo), scheduleStr,
+        [...entry.dates.map(toDayRange), ...priorHoldingRanges], firebaseHolidays, countedHolidayDates,
+      );
+    if (!newEndDate) throw new Error('종료일 계산에 실패했습니다.');
 
-  // 기존 특이사항
-  const currentNotes = (notesCol !== -1 && studentRow[notesCol]) ? studentRow[notesCol] : '';
-
-  const already = new Set(parseAbsenceDatesFromNotes(currentNotes));
-  const repeated = absenceDates.filter(d => already.has(d));
-  if (repeated.length > 0) {
-    throw new Error(`${repeated.map(d => d.slice(5).replace('-', '/')).join(', ')}은 이미 결석 처리된 날입니다.`);
-  }
-
-  // 결석 날짜를 "YY.M.D" 형식으로 변환
-  const absenceTexts = absenceDates.map(dateStr => {
-    const d = new Date(dateStr + 'T00:00:00');
-    const yy = String(d.getFullYear()).slice(2);
-    return `${yy}.${d.getMonth() + 1}.${d.getDate()}`;
-  });
-  const absenceNote = `${absenceTexts.join(', ')} 결석`;
-  const newNotes = currentNotes ? `${currentNotes}, ${absenceNote}` : absenceNote;
-
-  // 스케줄 정보
-  const scheduleStr = scheduleCol !== -1 ? (studentRow[scheduleCol] || '') : '';
-  const startDateStr = startDateCol !== -1 ? (studentRow[startDateCol] || '') : '';
-  const weeklyFreqStr = weeklyFreqCol !== -1 ? (studentRow[weeklyFreqCol] || '') : '';
-  const holdingStatusStr = holdingUsedCol !== -1 ? (studentRow[holdingUsedCol] || '') : '';
-
-  // 수업 요일 파싱
-  const classDays = getClassDays(scheduleStr);
-
-  // 결석 날짜 중 실제 수업일만 필터
-  const validAbsenceDates = absenceDates.filter(dateStr => {
-    const d = new Date(dateStr + 'T00:00:00');
-    return classDays.includes(d.getDay());
-  });
-
-  console.log(`📊 결석 날짜 ${absenceDates.length}개 중 수업일: ${validAbsenceDates.length}개`);
-
-  // 종료날짜 재계산
-  const membershipStartDate = parseSheetDate(startDateStr);
-  const weeklyFrequency = parseInt(weeklyFreqStr) || 2;
-  const holdingInfo = parseHoldingStatus(holdingStatusStr);
-  const totalSessions = getTotalSessions(weeklyFrequency, holdingInfo);
-
-  // 결석일을 1일짜리 홀딩 범위로 변환
-  const absenceRanges = validAbsenceDates.map(dateStr => {
-    const d = new Date(dateStr + 'T00:00:00');
-    return { start: d, end: d };
-  });
-
-  // 기존 홀딩 기간도 포함
-  const studentData = buildStudentObject(headers, studentRow);
-  const holdingStartStr = getStudentField(studentData, '홀딩 시작일');
-  const holdingEndStr = getStudentField(studentData, '홀딩 종료일');
-
-  const priorHoldingRanges = [];
-  if (holdingInfo.isCurrentlyUsed && holdingStartStr && holdingEndStr) {
-    const hs = parseSheetDate(holdingStartStr);
-    const he = parseSheetDate(holdingEndStr);
-    if (hs && he) priorHoldingRanges.push({ start: hs, end: he });
-  }
-
-  // 저장된 종료일에서 결석한 수업일만큼만 delta로 민다 (홀딩과 동일).
-  const storedEndDate = parseSheetDate(endDateCol !== -1 ? studentRow[endDateCol] : '');
-  let newEndDate;
-  if (storedEndDate) {
-    newEndDate = extendEndDateForHeldSessions({
-      endDate: storedEndDate,
-      startDate: membershipStartDate,
-      classDays,
-      newHeldDates: absenceDates,
-      isHoliday: (d) => isHolidayDate(d, firebaseHolidays),
-      priorHoldingRanges,
+    const absenceTexts = entry.dates.map(d => d.slice(2).split('-').map(Number).join('.'));
+    const cells = writeRegistrationCells(reg, {
+      특이사항: `${entry.originalNotes ? `${entry.originalNotes}, ` : ''}${absenceTexts.join(', ')} 결석`,
+      종료날짜: formatDateToYYMMDD(newEndDate),
     });
-  } else {
-    newEndDate = calculateEndDate(
-      membershipStartDate, totalSessions, scheduleStr,
-      [...absenceRanges, ...priorHoldingRanges],
-      firebaseHolidays, countedHolidayDates,
-    );
+    reg.endDate = newEndDate;
+    // 이번에 늘어난 종료일과 겹치는 등록만 민다.
+    const pushed = !oldEndDate || newEndDate > oldEndDate
+      ? await pushOverlappedRegistrations(registrations, reg, oldEndDate || newEndDate, firebaseHolidays)
+      : { updates: [], overlaps: [] };
+    pushed.overlaps.forEach(start => overlaps.add(start));
+    [...cells, ...pushed.updates].forEach(u => updates.set(u.range, u));
   }
 
-  if (!newEndDate) {
-    throw new Error('종료일 계산에 실패했습니다.');
-  }
+  await batchUpdateSheet([...updates.values()]);
+  highlightUpdates([...updates.values()]);
 
-  const newEndDateStr = formatDateToYYMMDD(newEndDate);
-
-  // 시트 업데이트
-  const updates = [];
-
-  if (notesCol !== -1) {
-    updates.push({
-      range: `${foundSheetName}!${getColumnLetter(notesCol)}${studentIndex + 1}`,
-      values: [[newNotes]]
-    });
-  }
-
-  updates.push({
-    range: `${foundSheetName}!${getColumnLetter(endDateCol)}${studentIndex + 1}`,
-    values: [[newEndDateStr]]
-  });
-
-  // 이번에 늘어난 종료일이 미리 등록과 겹칠 때만 다음 등록을 민다. 겹치지 않으면 일부러 띄운 시작일을 당기지 않게 그대로 둔다.
-  const extended = !storedEndDate || newEndDate > storedEndDate;
-  const nextReg = extended && nextRegistrationStart(found) <= newEndDate
-    ? await collectNextRegistrationUpdates(found, newEndDate, firebaseHolidays)
-    : { updates: [], sheetName: null };
-  await batchUpdateSheet([...updates, ...nextReg.updates]);
-
-  highlightAsync(updates.map(u => u.range.split('!')[1]), foundSheetName);
-  highlightNextRegistration(nextReg);
-
-  console.log(`✅ 결석 처리 완료: ${studentName}, 특이사항="${newNotes}", 새 종료일=${newEndDateStr}`);
-  return { success: true, newEndDate: newEndDateStr, notesText: newNotes, validAbsenceCount: validAbsenceDates.length };
+  const changed = [...touched.keys()].map(({ startDate, endDate, rows, headers, rowIndex }) => ({
+    startDate: startDate ? formatDateToYYMMDD(startDate) : '', newEndDate: formatDateToYYMMDD(endDate),
+    notesText: getStudentField(buildStudentObject(headers, rows[rowIndex]), '특이사항'),
+  }));
+  console.log(`✅ 결석 처리 완료: ${studentName}`, changed);
+  return { success: true, newEndDate: changed[0]?.newEndDate, notesText: changed[0]?.notesText, validAbsenceCount, registrations: changed, overlaps: [...overlaps] };
 };
 
 /**
@@ -2960,8 +2977,15 @@ export const processCoachHolding = async (studentName, holdingDates, firebaseHol
   console.log(`🔄 코치 홀딩 처리 시작: ${studentName}, ${startDate} ~ ${endDate}`);
 
   // 1. 시트에서 학생 찾기
+  // 홀딩 시작일이 든 등록에 적는다. 오늘 등록에 적으면 미리 등록·끝난 등록의 홀딩이 연장되지 않는다(2027-01-02).
+  const registrations = await loadRegistrations(studentName);
+  // 보강으로 옮긴 날을 쉬면 원래 수업이 든 등록의 홀딩이다(옮긴 날이 다음 등록 기간이어도).
+  const moved = makeups.find(m => ['active', 'completed'].includes(m.status) && m.makeupClass?.date === startDate && m.originalClass?.date);
+  const registration = registrationOnDate(registrations, moved ? moved.originalClass.date : startDate);
+  const current = selectRegistration(registrations);
+  const isCurrent = current.foundSheetName === registration.sheetName && current.studentIndex === registration.rowIndex;
   const { foundSheetName, rows, headers, studentIndex, nextRegistrationIndex, nextSheetName, nextRows, nextHeaders } =
-    await findStudentInSheets(studentName);
+    selectRegistration(registrations, new Date(), { sheetName: registration.sheetName, rowIndex: registration.rowIndex - 2 });
 
   const studentRow = rows[studentIndex];
   const studentData = buildStudentObject(headers, studentRow);
@@ -2994,7 +3018,10 @@ export const processCoachHolding = async (studentName, holdingDates, firebaseHol
   const newHolding = { startDate, endDate };
   const existHoldStart = parseSheetDate(getStudentField(studentData, '홀딩 시작일'));
   const existHoldEnd = parseSheetDate(getStudentField(studentData, '홀딩 종료일'));
-  const priorHoldings = holdings.length > 0 ? holdings
+  // 다른 등록 기간의 홀딩은 그 등록의 종료일에 이미 들어 있으므로 뺀다.
+  const ownHoldings = holdings.filter(h => !registration.startDate || !registration.endDate
+    || (h.startDate >= formatDateToISO(registration.startDate) && h.startDate <= formatDateToISO(registration.endDate)));
+  const priorHoldings = ownHoldings.length > 0 ? ownHoldings
     : holdingInfo.isCurrentlyUsed && existHoldStart && existHoldEnd
       ? [{ startDate: formatDateToISO(existHoldStart), endDate: formatDateToISO(existHoldEnd) }] : [];
 
@@ -3036,15 +3063,19 @@ export const processCoachHolding = async (studentName, holdingDates, firebaseHol
     updates.push({ range: `${foundSheetName}!${getColumnLetter(endDateCol)}${studentIndex + 1}`, values: [[newEndDateStr]] });
   }
 
-  // 5. 다음 등록 조정분을 모아 본 업데이트와 한 요청으로
-  const nextReg = await collectNextRegistrationUpdates(
-    { nextRegistrationIndex, nextSheetName, nextRows, nextHeaders, foundSheetName, rows, headers },
-    newEndDate, firebaseHolidays,
-  );
+  // 5. 다음 등록 조정분을 모아 본 업데이트와 한 요청으로.
+  // 오늘 등록이 아니면(끝난 등록·미리 등록) 다음 등록을 겹친 만큼만 민다. 앞으로 당기면 시작일이 지난 날이 돼 안 한 수업이 소진된다.
+  const found = { nextRegistrationIndex, nextSheetName, nextRows, nextHeaders, foundSheetName, rows, headers };
+  let next;
+  if (!isCurrent) {
+    registration.endDate = newEndDate;
+    next = await pushOverlappedRegistrations(registrations, registration, storedEndDate || newEndDate, firebaseHolidays);
+  } else {
+    next = { ...await collectNextRegistrationUpdates(found, newEndDate, firebaseHolidays), overlaps: [] };
+  }
 
-  await batchUpdateSheet([...updates, ...nextReg.updates]);
-  highlightAsync(updates.map(u => u.range.split('!')[1]), foundSheetName);
-  highlightNextRegistration(nextReg);
+  await batchUpdateSheet([...updates, ...next.updates]);
+  highlightUpdates([...updates, ...next.updates]);
 
   console.log(`✅ 코치 홀딩 처리 완료: ${studentName}, ${startDate} ~ ${endDate}, 새 종료일=${newEndDateStr}`);
   return {
@@ -3052,6 +3083,8 @@ export const processCoachHolding = async (studentName, holdingDates, firebaseHol
     startDate,
     endDate,
     newEndDate: newEndDateStr,
+    registrationStart: registration.startDate ? formatDateToYYMMDD(registration.startDate) : '',
+    overlaps: next.overlaps,
     holdingStatus: newHoldingStatus
   };
 };

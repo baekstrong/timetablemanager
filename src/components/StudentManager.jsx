@@ -19,6 +19,11 @@ import ResumeStudentModal from './ResumeStudentModal';
 import AdjustPausedSessionsModal from './AdjustPausedSessionsModal';
 import './StudentManager.css';
 
+// 목록에 보이는 등록이 아닌 다른 등록(미리 등록·끝난 등록)에 적었으면 어느 등록인지 알린다.
+const registrationLabel = (start, student) => start && start !== String(student['시작날짜'] || '').trim() ? `[${start} 시작 등록]\n` : '';
+const overlapWarning = overlaps => overlaps?.length
+    ? `\n\n⚠️ ${overlaps.join(', ')} 시작 등록이 앞 등록과 겹칩니다. 시작일과 종료일을 직접 확인해주세요.` : '';
+
 const StudentManager = ({ onImpersonate, onNavigate }) => {
     const {
         students,
@@ -49,6 +54,7 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
     const [contractHistoryTarget, setContractHistoryTarget] = useState(null);
     const [holdingTarget, setHoldingTarget] = useState(null); // 홀딩 대상 수강생
     const [existingHoldings, setExistingHoldings] = useState([]); // 기존 활성 홀딩 목록
+    const [allHoldings, setAllHoldings] = useState([]); // 미리 등록·지난 등록 기간까지 포함한 홀딩(종료일 계산용)
     const [holdingCancelling, setHoldingCancelling] = useState(false); // 홀딩 취소 처리 중
     const [holdingDates, setHoldingDates] = useState([]); // 홀딩 날짜 목록
     const [holdingDateInput, setHoldingDateInput] = useState(''); // 날짜 입력
@@ -382,7 +388,8 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
                 originalDatesOf(makeups),
                 holdings
             );
-            alert(`✅ 결석 처리 완료!\n\n수업일 결석: ${result.validAbsenceCount}일\n새 종료날짜: ${result.newEndDate}\n특이사항: ${result.notesText}`);
+            const changed = result.registrations.map(reg => `${registrationLabel(reg.startDate, absenceTarget)}새 종료날짜: ${reg.newEndDate}\n특이사항: ${reg.notesText}`).join('\n\n');
+            alert(`✅ 결석 처리 완료!\n\n수업일 결석: ${result.validAbsenceCount}일\n${changed}${overlapWarning(result.overlaps)}`);
 
             // 빠진 자리의 보강 대기자에게 순차 알림 (실패해도 처리 자체에는 영향 없음)
             try {
@@ -433,9 +440,11 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
                 return h.startDate >= regStartISO && h.startDate <= regEndISO;
             });
             setExistingHoldings(filtered);
+            setAllHoldings(holdings);
         } catch (err) {
             console.error('홀딩 목록 조회 실패:', err);
             setExistingHoldings([]);
+            setAllHoldings([]);
         }
     };
 
@@ -456,6 +465,7 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
             await cancelHoldingInSheets(holdingTarget['이름'], remainingHoldingsList, normalizedHolidays, originalDatesOf(makeups), undefined, makeups);
             // 상태 업데이트
             setExistingHoldings(remainingHoldingsList);
+            setAllHoldings(prev => prev.filter(h => h.id !== holdingData.id));
             if (refresh) await refresh();
             alert('홀딩이 취소되었습니다.');
         } catch (err) {
@@ -516,7 +526,7 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
                 sortedDates,
                 holidays,
                 originalDatesOf(makeups),
-                { makeups, holdings: existingHoldings }
+                { makeups, holdings: allHoldings }
             );
             if (created?.id) await markHoldingSheetsApplied(created.id).catch(() => {});
 
@@ -524,7 +534,7 @@ const StudentManager = ({ onImpersonate, onNavigate }) => {
             const cancelledWaits = await cancelWaitlistsForHeldDates(holdingTarget['이름'], sortedDates)
                 .catch(e => { console.error('보강 대기 자동 취소 실패:', e); return 0; });
 
-            alert(`홀딩 처리 완료!\n\n홀딩 기간: ${startDate} ~ ${endDate}\n새 종료날짜: ${result.newEndDate}\n홀딩 상태: ${result.holdingStatus}${cancelledWaits ? `\n보강 대기 ${cancelledWaits}건 자동 취소` : ''}`);
+            alert(`홀딩 처리 완료!\n\n홀딩 기간: ${startDate} ~ ${endDate}\n${registrationLabel(result.registrationStart, holdingTarget)}새 종료날짜: ${result.newEndDate}\n홀딩 상태: ${result.holdingStatus}${overlapWarning(result.overlaps)}${cancelledWaits ? `\n보강 대기 ${cancelledWaits}건 자동 취소` : ''}`);
 
             // 빠진 자리의 보강 대기자에게 순차 알림 (실패해도 처리 자체에는 영향 없음)
             try {
