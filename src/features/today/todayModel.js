@@ -1,4 +1,5 @@
 import { REVIEW_MIN_MONTHS } from '../../utils/reviewRequest';
+import { waitlistSeats } from '../../utils/coachWaitlistEntry';
 import { totalPayment } from '../../utils/splitPayment';
 
 // Shared display rules. Data loading and writes belong to the calling screen.
@@ -104,13 +105,10 @@ export function buildNewWaitlistGroup({ waitlist = [], occupancy = {}, disabledC
     const items = waitlist.map((reg, index) => {
         const requested = reg.requestedSlots || [];
         const frequency = reg.weeklyFrequency || 2;
-        const open = ready ? requested.filter(slot => {
-            const key = `${slot.day}-${slot.period}`;
-            return !disabledClasses.includes(key) && (occupancy[key] || 0) < maxCapacity;
-        }) : [];
-        const seatOpen = ready && open.length >= frequency;
+        const { open, openDays, seatOpen } = waitlistSeats(reg,
+            key => ready && !disabledClasses.includes(key) && (occupancy[key] || 0) < maxCapacity);
         const wish = requested.map(label).join('·') || '희망 시간 없음';
-        const state = !ready ? '여석 확인 중' : seatOpen ? `자리 생김: ${open.map(label).join(', ')}` : open.length ? `자리 ${open.length}/${frequency}칸` : '자리 없음';
+        const state = !ready ? '여석 확인 중' : seatOpen ? `자리 생김: ${open.map(label).join(', ')}` : openDays ? `자리 ${openDays}/${frequency}칸` : '자리 없음';
         return {
             id: `wait-${reg.id}`, type: 'newWaitlist', regId: reg.id, name: reg.name, seatOpen, order: index,
             title: `${reg.name}(주${frequency}회)`,

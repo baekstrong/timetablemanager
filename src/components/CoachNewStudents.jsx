@@ -26,6 +26,7 @@ import {
     batchUpdateSheet,
     formatCellsAsync,
     getStudentField,
+    parseScheduleString,
     calculateEndDateWithHolidays
 } from '../services/googleSheetsService';
 import { sendApprovalNotifications, sendWaitlistAvailableSMS, cancelScheduledSMS, sendWaitlistCancelledSMS, sendStudentRegistrationSMS, sendStudentApprovalSMS, scheduleEntranceReminderSMS, getSmsGroupStatuses } from '../services/smsService';
@@ -44,7 +45,8 @@ import CoachConsultationCard from './CoachConsultationCard';
 import { getConsultations } from '../services/consultationService';
 import { monthLabel, koreanDate, isAdmissionDate } from '../utils/recruitment';
 import { buildNewRegistrationPlan } from '../utils/newRegistrationPlan';
-import { orderWaitlist, preselectWaitlistSlots } from '../utils/coachWaitlistEntry';
+import { orderWaitlist, preselectWaitlistSlots, waitlistSeats } from '../utils/coachWaitlistEntry';
+import { computeSlotOccupancy } from '../utils/slotOccupancy';
 import CoachWaitlistEntryModal from './CoachWaitlistEntryModal';
 import './CoachNewStudents.css';
 
@@ -85,7 +87,7 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
     const [editSlotsReg, setEditSlotsReg] = useState(null);
     const [editSlots, setEditSlots] = useState([]);
     const [disabledClasses, setDisabledClasses] = useState([]);
-    const [slotOccupancy, setSlotOccupancy] = useState({});
+    const [pendingRegs, setPendingRegs] = useState(null); // 승인 대기 신청(칸별 인원 계산용)
 
     // === 입학반 관리 ===
     const [entranceClasses, setEntranceClassesList] = useState([]);
@@ -114,6 +116,7 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
     const [showFaqForm, setShowFaqForm] = useState(false);
     const [editingFaq, setEditingFaq] = useState(null);
     const [faqForm, setFaqForm] = useState({ question: '', answer: '', order: 0 });
+    const [seatBusy, setSeatBusy] = useState(''); // 빈자리 확인·안내 문자 발송 중인 버튼(겹쳐 누르면 문자가 두 번 가거나 다른 사람 창이 열린다)
 
     useEffect(() => {
         if (activeTab === 'registrations') loadRegistrations();
@@ -126,39 +129,34 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
         getDisabledClasses().then(setDisabledClasses).catch(() => {});
     }, []);
 
-    useEffect(() => {
-        if (!allStudents || allStudents.length === 0) return;
-        const occ = {};
-        const namesPerSlot = {};
-        allStudents.forEach(student => {
-            const name = student['이름'];
-            const scheduleStr = student['요일 및 시간'];
-            if (!name || !scheduleStr) return;
-            const chars = scheduleStr.replace(/\s/g, '');
-            let i = 0;
-            while (i < chars.length) {
-                const ch = chars[i];
-                if ('월화수목금'.includes(ch)) {
-                    const day = ch;
-                    i++;
-                    let ps = '';
-                    while (i < chars.length && /\d/.test(chars[i])) { ps += chars[i]; i++; }
-                    if (ps) {
-                        const key = `${day}-${parseInt(ps)}`;
-                        if (!namesPerSlot[key]) namesPerSlot[key] = new Set();
-                        namesPerSlot[key].add(name);
-                    }
-                } else { i++; }
-            }
-        });
-        Object.keys(namesPerSlot).forEach(k => { occ[k] = namesPerSlot[k].size; });
-        setSlotOccupancy(occ);
-    }, [allStudents]);
+    // 칸별 인원은 시간표 '신규 전용'·오늘 화면과 같은 기준으로 센다(미리 등록한 다음 시간표 + 승인 대기 신청 포함).
+    // 명단이나 승인 대기 신청을 아직 못 읽었으면 null — 빈자리로 보여주지 않는다.
+    const countSeats = pending => (pending && allStudents?.length > 0
+        ? computeSlotOccupancy(allStudents, pending, parseScheduleString) : null);
+    const slotOccupancy = countSeats(pendingRegs);
+    // 승인 창·문자처럼 바로 결정하는 곳은 그 순간의 승인 대기 신청·휴강으로 다시 센다. 확인하지 못하면 known=false이고 어느 칸도 비었다고 하지 않는다.
+    const readFreshSeats = async () => {
+        try {
+            const [pending, disabled] = await Promise.all([getNewStudentRegistrations('pending'), getDisabledClasses({ strict: true })]);
+            setPendingRegs(pending);
+            setDisabledClasses(disabled);
+            const occupancy = countSeats(pending);
+            return { known: !!occupancy, isOpen: key => !!occupancy && !disabled.includes(key) && (occupancy[key] || 0) < MAX_CAPACITY };
+        } catch (err) {
+            console.error('빈자리 확인 실패:', err);
+            setPendingRegs(null);
+            return { known: false, isOpen: () => false };
+        }
+    };
 
     // ─── Data loading ─────────────────────
     const loadRegCounts = async () => {
         try {
-            const [all, consultationRequests] = await Promise.all([getNewStudentRegistrations(null), getConsultations()]);
+            const consultationsRequest = getConsultations();
+            consultationsRequest.catch(() => {}); // 아래에서 기다리기 전에 실패해도 처리되지 않은 오류로 남지 않게
+            const all = await getNewStudentRegistrations(null);
+            setPendingRegs(all.filter(r => r.status === 'pending'));
+            const consultationRequests = await consultationsRequest;
             const counts = {};
             all.forEach(r => {
                 counts[r.status] = (counts[r.status] || 0) + 1;
@@ -643,13 +641,29 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
             alert('연락처가 없어 문자를 보낼 수 없습니다.');
             return;
         }
-        if (!confirm(`"${reg.name}" 수강생에게 여석 안내 SMS를 발송하시겠습니까?`)) return;
+        if (seatBusy) return;
+        setSeatBusy(`sms-${reg.id}`);
+        try {
+            await sendWaitlistSms(reg);
+        } finally {
+            setSeatBusy('');
+        }
+    };
+
+    // 빈 칸만 안내한다. 빈 칸이 모자라거나 확인할 수 없으면 알리고, 그래도 보낼지는 코치가 정한다.
+    const sendWaitlistSms = async (reg) => {
+        const { known, isOpen } = await readFreshSeats();
+        const { open, openDays, seatOpen } = waitlistSeats(reg, isOpen);
+        const slots = open.length ? open : reg.requestedSlots || [];
+        const warning = seatOpen ? '' : !known ? '⚠️ 빈자리를 확인하지 못했습니다.\n\n'
+            : open.length ? `⚠️ 주${reg.weeklyFrequency || 2}회인데 빈자리가 있는 요일은 ${openDays}일뿐입니다.\n\n` : '⚠️ 지금은 희망 시간에 빈자리가 없습니다.\n\n';
+        if (!confirm(`${warning}"${reg.name}" 수강생에게 여석 안내 SMS를 발송하시겠습니까?\n\n안내할 시간: ${slots.map(s => `${s.day}${s.period}`).join(', ')}`)) return;
 
         try {
             const result = await sendWaitlistAvailableSMS(
                 reg.phone,
                 reg.name,
-                reg.requestedSlots || [],
+                slots,
                 PERIODS
             );
             if (result) {
@@ -792,6 +806,16 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
     };
 
     const handleWaitlistApproveOpen = async (reg) => {
+        if (seatBusy) return;
+        setSeatBusy(`approve-${reg.id}`);
+        try {
+            await openWaitlistApprove(reg);
+        } finally {
+            setSeatBusy('');
+        }
+    };
+
+    const openWaitlistApprove = async (reg) => {
         // 대기(만석) 수강생은 코치가 여석 확인 후 직접 승인하는 것이므로 만석 체크 생략
 
         // 입학반 목록이 비어있으면 로드
@@ -803,10 +827,10 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
                 console.error('입학반 조회 실패:', err);
             }
         }
+        // 지금 비어 있는 희망 칸 중에서 요일마다 하나씩 미리 선택. 창에 넣는 값은 확인이 끝난 뒤 함께 바꾼다.
+        const { isOpen } = await readFreshSeats();
         setWaitlistEntranceId(reg.entranceClassId || '');
-        // 자리가 난 칸 중에서 요일마다 하나씩 미리 선택
-        setWaitlistSelectedSlots(preselectWaitlistSlots(reg, key =>
-            !disabledClasses.includes(key) && (slotOccupancy[key] || 0) < MAX_CAPACITY));
+        setWaitlistSelectedSlots(preselectWaitlistSlots(reg, isOpen));
         setWaitlistApproveReg(reg);
     };
 
@@ -1808,15 +1832,16 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
                                                             className="cns-action-btn"
                                                             style={{ background: '#f59e0b', color: '#fff' }}
                                                             onClick={() => handleSendWaitlistSMS(reg)}
+                                                            disabled={!!seatBusy}
                                                         >
-                                                            SMS 안내
+                                                            {seatBusy === `sms-${reg.id}` ? '처리 중…' : 'SMS 안내'}
                                                         </button>
                                                         <button
                                                             className="cns-action-btn approve"
                                                             onClick={() => handleWaitlistApproveOpen(reg)}
-                                                            disabled={approving === reg.id}
+                                                            disabled={approving === reg.id || !!seatBusy}
                                                         >
-                                                            {approving === reg.id ? '처리 중...' : '수강 승인'}
+                                                            {approving === reg.id || seatBusy === `approve-${reg.id}` ? '처리 중...' : '수강 승인'}
                                                         </button>
                                                     </>
                                                 )}
@@ -2249,7 +2274,7 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
                                             {DAYS.map(day => {
                                                 const key = `${day}-${period.id}`;
                                                 const isDisabled = disabledClasses.includes(key);
-                                                const occ = slotOccupancy[key] || 0;
+                                                const occ = slotOccupancy?.[key] || 0;
                                                 const isFull = occ >= MAX_CAPACITY;
                                                 const isRequested = reqSlots.some(s => s.day === day && s.period === period.id);
                                                 const isSelected = waitlistSelectedSlots.some(s => s.day === day && s.period === period.id);
@@ -2278,7 +2303,7 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
                                                             opacity: !isRequested && !isDisabled ? 0.4 : 1
                                                         }}
                                                     >
-                                                        {isDisabled ? '-' : isFull ? (isSelected ? '✓' : '만석') : (isSelected ? '✓' : `${MAX_CAPACITY - occ}`)}
+                                                        {isDisabled ? '-' : isFull ? (isSelected ? '✓' : '만석') : (isSelected ? '✓' : slotOccupancy ? `${MAX_CAPACITY - occ}` : '?')}
                                                     </div>
                                                 );
                                             })}
@@ -2449,7 +2474,7 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
                                     {DAYS.map(day => {
                                         const key = `${day}-${period.id}`;
                                         const isDisabled = disabledClasses.includes(key);
-                                        const occ = slotOccupancy[key] || 0;
+                                        const occ = slotOccupancy?.[key] || 0;
                                         const remaining = MAX_CAPACITY - occ;
                                         const isFull = remaining <= 0;
                                         const isSelected = editSlots.some(s => s.day === day && s.period === period.id);
@@ -2469,7 +2494,7 @@ const CoachNewStudents = ({ onBack, initialFilter = 'approved', initialApproveId
                                                     fontWeight: isSelected ? 700 : 400
                                                 }}
                                             >
-                                                {isDisabled ? '-' : isSelected ? '✓' : isFull ? '마감' : remaining}
+                                                {isDisabled ? '-' : isSelected ? '✓' : isFull ? '마감' : slotOccupancy ? remaining : '?'}
                                             </div>
                                         );
                                     })}
