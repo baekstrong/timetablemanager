@@ -53,12 +53,16 @@ describe('orderWaitlist', () => {
 
 describe('preselectWaitlistSlots', () => {
     const slots = [{ day: '화', period: 4 }, { day: '화', period: 5 }, { day: '목', period: 5 }, { day: '금', period: 4 }];
-    const reg = { weeklyFrequency: 2, availableSlots: slots, requestedSlots: slots };
+    const reg = { weeklyFrequency: 2, requestedSlots: slots };
     it('같은 요일은 하나만, 주횟수까지 고른다', () => {
         expect(preselectWaitlistSlots(reg, () => true)).toEqual([{ day: '화', period: 4 }, { day: '목', period: 5 }]);
     });
     it('그 뒤 희망 시간에서 뺀 칸은 고르지 않는다', () => {
         expect(preselectWaitlistSlots({ ...reg, requestedSlots: slots.slice(1) }, () => true)).toEqual([{ day: '화', period: 5 }, { day: '목', period: 5 }]);
+    });
+    it('예전에 저장된 빈 칸이 아니라 지금 비어 있는 칸에서 고른다', () => {
+        const stale = { ...reg, availableSlots: [slots[0], slots[2]] };
+        expect(preselectWaitlistSlots(stale, key => key !== '화-4')).toEqual([{ day: '화', period: 5 }, { day: '목', period: 5 }]);
     });
     it('그 사이 찬 칸은 고르지 않는다', () => {
         expect(preselectWaitlistSlots(reg, key => !['화-4', '목-5'].includes(key))).toEqual([{ day: '화', period: 5 }, { day: '금', period: 4 }]);
