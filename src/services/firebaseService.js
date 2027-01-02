@@ -25,6 +25,7 @@ import {
     onSnapshot,
     startAfter
 } from 'firebase/firestore';
+import { waitlistSeats } from '../utils/coachWaitlistEntry';
 import { hasSameMeasurement } from '../utils/prFormat';
 import { scoreToTier, computeActiveScore, compareTiers } from '../utils/tiers';
 import { getUnpaidStudentNames } from '../utils/studentList';
@@ -1104,18 +1105,9 @@ export const checkWaitlistAvailability = (waitlistRegs, slotOccupancy, disabledC
     const updates = [];
 
     for (const reg of waitlistRegs) {
-        const requestedSlots = reg.requestedSlots || [];
-        const weeklyFrequency = reg.weeklyFrequency || 2;
-
         // requestedSlots 중 현재 여석이 있는 슬롯
-        const availableSlots = requestedSlots.filter(slot => {
-            const key = `${slot.day}-${slot.period}`;
-            if (disabledClasses.includes(key)) return false;
-            const occ = slotOccupancy[key] || 0;
-            return occ < maxCapacity;
-        });
-
-        const hasAvailableSlots = availableSlots.length >= weeklyFrequency;
+        const { open: availableSlots, seatOpen: hasAvailableSlots } = waitlistSeats(reg,
+            key => !disabledClasses.includes(key) && (slotOccupancy[key] || 0) < maxCapacity);
         const prevHas = reg.hasAvailableSlots || false;
 
         // 상태가 변경된 경우만 업데이트

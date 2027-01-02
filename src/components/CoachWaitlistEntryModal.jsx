@@ -90,7 +90,7 @@ export default function CoachWaitlistEntryModal({ slotOccupancy, disabledClasses
                                 {DAYS.map(day => {
                                     const key = `${day}-${period.id}`;
                                     const isDisabled = disabledClasses.includes(key);
-                                    const remaining = MAX_CAPACITY - (slotOccupancy[key] || 0);
+                                    const remaining = MAX_CAPACITY - (slotOccupancy?.[key] || 0);
                                     const isFull = remaining <= 0;
                                     const isSelected = form.slots.some(s => s.day === day && s.period === period.id);
                                     return (
@@ -100,7 +100,7 @@ export default function CoachWaitlistEntryModal({ slotOccupancy, disabledClasses
                                             disabled={isDisabled}
                                             onClick={() => toggleSlot(day, period.id)}
                                             aria-pressed={isSelected}
-                                            aria-label={`${day}요일 ${period.name} ${isDisabled ? '휴무' : isFull ? '마감' : `${remaining}자리`}`}
+                                            aria-label={`${day}요일 ${period.name} ${isDisabled ? '휴무' : isFull ? '마감' : slotOccupancy ? `${remaining}자리` : '빈자리 확인 안 됨'}`}
                                             style={{
                                                 padding: '6px 2px', textAlign: 'center', borderRadius: '4px', fontFamily: 'inherit', fontSize: '0.75rem',
                                                 cursor: isDisabled ? 'default' : 'pointer',
@@ -110,7 +110,7 @@ export default function CoachWaitlistEntryModal({ slotOccupancy, disabledClasses
                                                 fontWeight: isSelected ? 700 : 400,
                                             }}
                                         >
-                                            {isDisabled ? '-' : isSelected ? '✓' : isFull ? '마감' : remaining}
+                                            {isDisabled ? '-' : isSelected ? '✓' : isFull ? '마감' : slotOccupancy ? remaining : '?'}
                                         </button>
                                     );
                                 })}

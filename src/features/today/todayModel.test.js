@@ -123,6 +123,12 @@ describe('코치 첫 화면 신규 대기(만석)', () => {
         expect(group.items[1].description).toContain('대기 1번');
         expect(group.items[1].description).toContain('자리 1/2칸');
     });
+    it('같은 요일의 빈 칸 두 개는 한 자리로 세어, 승인할 수 없는 사람에게 승인 버튼을 띄우지 않는다', () => {
+        const slots = [{ day: '화', period: 4 }, { day: '화', period: 5 }, { day: '목', period: 4 }];
+        const [item] = buildNewWaitlistGroup({ waitlist: [{ id: 'c', name: '하루뿐', weeklyFrequency: 2, requestedSlots: slots }], occupancy: { '목-4': 7 }, maxCapacity: 7, ready: true }).items;
+        expect(item).toMatchObject({ seatOpen: false, statusLabel: '대기' });
+        expect(item.description).toContain('자리 1/2칸');
+    });
     it('휴강 칸은 여석으로 보지 않는다', () => {
         const group = buildNewWaitlistGroup({ waitlist, occupancy, disabledClasses: ['수-1'], maxCapacity: 7, ready: true });
         expect(group.items.every(item => !item.seatOpen)).toBe(true);

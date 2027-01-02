@@ -88,17 +88,18 @@ export function orderWaitlist(regs) {
 }
 
 /**
- * 수강 승인 창에서 미리 골라 둘 칸 — 자리가 났다고 표시된 칸 중 지금도 희망 시간에 있고 비어 있는 것을 요일마다 하나씩, 주횟수까지.
- * availableSlots는 자리 유무가 뒤집힐 때만 갱신돼, 그 뒤 희망 시간에서 뺀 칸이 남아 있을 수 있다.
+ * 대기 신청의 희망 시간 중 지금 빈 칸과, 승인할 수 있는지(빈 칸이 있는 요일 수가 주횟수 이상).
+ * 승인은 요일마다 한 교시라 같은 요일의 빈 칸 두 개는 한 자리로 센다(2027-01-02).
+ * @param {(key: string) => boolean} isOpen `"화-4"` 칸이 비어 있는지
  */
+export function waitlistSeats(reg, isOpen) {
+    const open = (reg.requestedSlots || []).filter(slot => isOpen(`${slot.day}-${slot.period}`));
+    const openDays = new Set(open.map(slot => slot.day)).size;
+    return { open, openDays, seatOpen: openDays >= (reg.weeklyFrequency || 2) };
+}
+
+/** 수강 승인 창에서 미리 골라 둘 칸 — 희망 시간 중 지금 비어 있는 칸을 요일마다 하나씩, 주횟수까지. */
 export function preselectWaitlistSlots(reg, isOpen) {
-    const picked = [];
-    const wanted = new Set((reg.requestedSlots || []).map(s => `${s.day}-${s.period}`));
-    for (const slot of reg.availableSlots || []) {
-        if (picked.length >= (reg.weeklyFrequency || 2)) break;
-        const key = `${slot.day}-${slot.period}`;
-        if (picked.some(s => s.day === slot.day) || !wanted.has(key) || !isOpen(key)) continue;
-        picked.push(slot);
-    }
-    return picked;
+    const { open } = waitlistSeats(reg, isOpen);
+    return open.filter((slot, i) => open.findIndex(other => other.day === slot.day) === i).slice(0, reg.weeklyFrequency || 2);
 }
